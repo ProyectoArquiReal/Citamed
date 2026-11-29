@@ -1,0 +1,214 @@
+# ==============================================================================
+# Docker Compose de Producción — Citamed (Arquitectura Políglota + SSL Automático)
+# ==============================================================================
+# Uso desde la raíz del repositorio:
+#   1) Copiar plantilla: cp infra/docker/.env.prod.example infra/docker/.env.prod
+#   2) Completar secretos reales en infra/docker/.env.prod (NO subir a Git)
+#   3) Levantar stack core (PostgreSQL + Redis + MinIO + API + Web + Caddy SSL):
+#        docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod up -d --build
+#   4) Levantar incluyendo Elasticsearch (requiere >= 2-4 GB RAM):
+#        docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod --profile search up -d --build
+#
+# Seguridad de Red (Defensa en Profundidad):
+#   - Ninguna base de datos (PostgreSQL, Redis, MinIO, Elasticsearch) expone
+#     puertos al exterior. Solo Caddy escucha en 80/443 y enruta internamente
+#     dentro de la red aislada `citamed_net`.
+# ==============================================================================
+
+name: citamed
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. SQL Relacional (Core Transaccional ACID) — PostgreSQL 16
+  #    Rol: Fuente de verdad para citas, RLS multi-tenant, EXCLUDE USING gist
+  #         (cero doble reserva) e inventario en 2 fases (SELECT ... FOR UPDATE).
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: citamed-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-citamed}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD es obligatorio}
+      TZ: America/Guayaquil
+    volumes:
+      - citamed_pgdata:/var/lib/postgresql/data
+      # Nota: los scripts .sql en /docker-entrypoint-initdb.d/ solo corren la
+      # primera vez que se inicializa un volumen vacío (en orden alfabético).
+      # En producción las migraciones subsecuentes se aplican de forma controlada.
+      - ../../database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-citamed}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - citamed_net
+
+  # ----------------------------------------------------------------------------
+  # 2. NoSQL Key-Value / Caché — Redis 7
+  #    Rol: Caché de catálogos (GET /servicios, GET /especialistas), franjas
+  #         disponibles y rate-limiting en /api/auth/login.
+  # ----------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: citamed-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - "128mb"
+      - --maxmemory-policy
+      - "allkeys-lru"
+      - --requirepass
+      - "${REDIS_PASSWORD:?REDIS_PASSWORD es obligatorio}"
+    volumes:
+      - citamed_redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - citamed_net
+
+  # ----------------------------------------------------------------------------
+  # 3. Almacenamiento Multimedia / Objetos (S3-compatible) — MinIO
+  #    Rol: Guardar comprobantes PDF de cita y adjuntos clínicos fuera de SQL
+  #         (PostgreSQL almacena únicamente la clave/URL del objeto).
+  # ----------------------------------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    container_name: citamed-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER es obligatorio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD es obligatorio}
+    volumes:
+      - citamed_minio:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - citamed_net
+
+  # ----------------------------------------------------------------------------
+  # 4. Motor de Búsqueda Full-Text — Elasticsearch 8 (Perfil opcional `search`)
+  #    Rol: Búsqueda tolerante a errores tipográficos de pacientes, códigos
+  #         CITA-XXX y especialistas.
+  #    Decisión de Ingeniería de Costos: se activa con `--profile search` en
+  #    servidores >= 2-4 GB RAM; en Droplets de 1 GB RAM se usa PostgreSQL FTS
+  #    como fallback documentado para proteger la disponibilidad (SLA).
+  # ----------------------------------------------------------------------------
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    container_name: citamed-elasticsearch
+    profiles: ["search"]
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms256m -Xmx256m"
+    volumes:
+      - citamed_esdata:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+    networks:
+      - citamed_net
+
+  # ----------------------------------------------------------------------------
+  # 5. Backend API REST (NestJS + Monolito Modular DDD)
+  # ----------------------------------------------------------------------------
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.api
+    container_name: citamed-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL es obligatorio}
+      AUTH_DATABASE_URL: ${AUTH_DATABASE_URL:?AUTH_DATABASE_URL es obligatorio}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET es obligatorio}
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://${APP_DOMAIN}}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET:-citamed-comprobantes}
+      ELASTICSEARCH_URL: ${ELASTICSEARCH_URL:-http://elasticsearch:9200}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - citamed_net
+
+  # ----------------------------------------------------------------------------
+  # 6. Frontend Web SPA (React + TypeScript + Vite servido por Nginx Alpine)
+  # ----------------------------------------------------------------------------
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.web
+      args:
+        VITE_API_URL: /api
+        VITE_USE_MOCKS: "false"
+    container_name: citamed-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - citamed_net
+
+  # ----------------------------------------------------------------------------
+  # 7. Reverse Proxy + HTTPS / SSL Automático (Let's Encrypt) — Caddy 2
+  #    Rol: Único punto de entrada público (80/443). Gestiona y renueva
+  #         automáticamente los certificados TLS sin intervención manual.
+  # ----------------------------------------------------------------------------
+  caddy:
+    image: caddy:2-alpine
+    container_name: citamed-caddy
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-:80}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@citamed.local}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3 (QUIC)
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - citamed_caddy_data:/data
+      - citamed_caddy_config:/config
+    depends_on:
+      - web
+      - api
+    networks:
+      - citamed_net
+
+volumes:
+  citamed_pgdata:
+  citamed_redis:
+  citamed_minio:
+  citamed_esdata:
+  citamed_caddy_data:
+  citamed_caddy_config:
+
+networks:
+  citamed_net:
+    driver: bridge

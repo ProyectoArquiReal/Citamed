@@ -1,0 +1,163 @@
+# ==============================================================================
+# Pipeline de Integración Continua (CI) + Calidad (QA / SonarQube Cloud)
+# ==============================================================================
+# ¿Cuándo se ejecuta?
+#   - En cada Pull Request hacia `develop` o `main` (evita romper ramas estables).
+#   - En cada push directo a `develop` o `main`.
+#
+# ¿Por qué `ubuntu-latest`?
+#   - Los runners Linux consumen 1x minuto de GitHub Actions (vs 2x Windows, 10x macOS).
+#   - En repositorios públicos los minutos son ilimitados; en privados el plan Free
+#     incluye 2,000 min/mes (GitHub Pro vía Student Pack incluye 3,000 min/mes).
+# ==============================================================================
+
+name: CI — Build, Tests y SonarQube
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+# Cancela ejecuciones viejas del mismo PR si llegan nuevos commits (ahorra minutos CI)
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Principio de mínimo privilegio en GITHUB_TOKEN
+permissions:
+  contents: read
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # Job 1: Validación de Frontend (React + TypeScript + Vite + Oxlint)
+  # ----------------------------------------------------------------------------
+  frontend:
+    name: Frontend (Lint + Typecheck + Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22 con caché de npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias exactas (npm ci)
+        run: npm ci
+
+      - name: Análisis estático rápido (Oxlint)
+        run: npm run lint
+
+      - name: Verificar tipos TypeScript y compilar bundle (Vite)
+        env:
+          VITE_API_URL: /api
+          VITE_USE_MOCKS: "false"
+        run: npm run build
+
+  # ----------------------------------------------------------------------------
+  # Job 2: Validación de Backend (NestJS + TypeScript + Tests)
+  # Nota: detecta automáticamente si `apps/api/package.json` ya está en la rama
+  #       para no fallar antes de que la PR #8 se integre a `develop`.
+  # ----------------------------------------------------------------------------
+  backend:
+    name: Backend (Build + Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Verificar si existe módulo apps/api
+        id: check_api
+        run: |
+          if [ -f "apps/api/package.json" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "ℹ️ apps/api aún no está presente en esta rama; paso omitido."
+          fi
+
+      - name: Configurar Node.js 22
+        if: steps.check_api.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+
+      - name: Instalar dependencias de Backend
+        if: steps.check_api.outputs.exists == 'true'
+        working-directory: apps/api
+        run: npm ci
+
+      - name: Compilar NestJS (TypeScript -> dist/)
+        if: steps.check_api.outputs.exists == 'true'
+        working-directory: apps/api
+        run: npm run build
+
+      - name: Ejecutar pruebas automatizadas (si existen en package.json)
+        if: steps.check_api.outputs.exists == 'true'
+        working-directory: apps/api
+        run: npm test --if-present
+
+  # ----------------------------------------------------------------------------
+  # Job 3: Validación de Infraestructura como Código (Docker Compose + Imagen Web)
+  # ----------------------------------------------------------------------------
+  docker-validate:
+    name: Infraestructura (Docker Compose + Build Imagen Web)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Validar sintaxis de docker-compose.prod.yml
+        run: |
+          docker compose \
+            -f infra/docker/docker-compose.prod.yml \
+            --env-file infra/docker/.env.prod.example \
+            config --quiet
+
+      - name: Probar compilación de Dockerfile.web (sin publicar)
+        run: |
+          docker build \
+            -f infra/docker/Dockerfile.web \
+            -t citamed-web:ci-check \
+            .
+
+  # ----------------------------------------------------------------------------
+  # Job 4: Análisis Estático de Calidad y Seguridad — SonarQube Cloud (Grupo 4)
+  # Requiere configurar el secreto `SONAR_TOKEN` en GitHub -> Settings -> Secrets.
+  # ----------------------------------------------------------------------------
+  sonarqube:
+    name: QA Estático (SonarQube Cloud)
+    runs-on: ubuntu-latest
+    needs: [frontend, backend]
+    steps:
+      - name: Clonar historial completo (requerido por SonarQube para blame/diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verificar secreto SONAR_TOKEN
+        id: sonar_check
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "⚠️ SONAR_TOKEN no configurado aún en GitHub Secrets. Configúralo para activar el Quality Gate."
+          fi
+
+      - name: Ejecutar SonarQube Cloud Scan
+        if: steps.sonar_check.outputs.enabled == 'true'
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
