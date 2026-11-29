@@ -31,13 +31,16 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-citamed}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD es obligatorio}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD es obligatorio}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?AUTH_DB_PASSWORD es obligatorio}
       TZ: America/Guayaquil
     volumes:
       - citamed_pgdata:/var/lib/postgresql/data
-      # Nota: los scripts .sql en /docker-entrypoint-initdb.d/ solo corren la
+      # Nota: los scripts .sql/.sh en /docker-entrypoint-initdb.d/ solo corren la
       # primera vez que se inicializa un volumen vacío (en orden alfabético).
-      # En producción las migraciones subsecuentes se aplican de forma controlada.
+      # 99_init_roles.sh crea los roles RLS agenda_app y agenda_auth usando env vars.
       - ../../database/migrations:/docker-entrypoint-initdb.d:ro
+      - ../../scripts/init-postgres-roles.sh:/docker-entrypoint-initdb.d/99_init_roles.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-citamed}"]
       interval: 10s
@@ -68,7 +71,7 @@ services:
     volumes:
       - citamed_redis:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD}\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -79,9 +82,11 @@ services:
   # 3. Almacenamiento Multimedia / Objetos (S3-compatible) — MinIO
   #    Rol: Guardar comprobantes PDF de cita y adjuntos clínicos fuera de SQL
   #         (PostgreSQL almacena únicamente la clave/URL del objeto).
+  #    Nota: se fija tag versionado (en lugar de :latest) para reproducibilidad
+  #          y garantía de herramientas de healthcheck en la imagen.
   # ----------------------------------------------------------------------------
   minio:
-    image: minio/minio:latest
+    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
     container_name: citamed-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -91,7 +96,7 @@ services:
     volumes:
       - citamed_minio:/data
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/minio/health/live"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -153,7 +158,7 @@ services:
       redis:
         condition: service_healthy
       minio:
-        condition: service_healthy
+        condition: service_started
     networks:
       - citamed_net
 

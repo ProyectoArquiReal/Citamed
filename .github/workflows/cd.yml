@@ -6,12 +6,12 @@
 #   - Manualmente desde GitHub -> Actions -> "CD — Despliegue a Producción"
 #     (workflow_dispatch), útil para re-desplegar o activar `--profile search`.
 #
-# Secretos requeridos en GitHub (Settings -> Secrets and variables -> Actions):
+# Secretos requeridos en GitHub (Settings -> Environments -> `production` -> Secrets):
 #   - DROPLET_HOST     : IP pública o dominio del Droplet (ej. 143.198.x.x)
 #   - DROPLET_USER     : Usuario SSH sin privilegios root (ej. deploy)
 #   - DROPLET_SSH_KEY  : Clave privada SSH (ed25519) autorizada en ~/.ssh/authorized_keys
 #   - DROPLET_PORT     : (Opcional) Puerto SSH, por defecto 22
-# Variables de repositorio (Settings -> Variables -> Actions):
+# Variables (Settings -> Environments -> `production` -> Variables, o Repository Variables):
 #   - DEPLOY_PATH      : Ruta del repo en el servidor (ej. /opt/citamed)
 #   - APP_DOMAIN       : Dominio público HTTPS (ej. citamed.tudominio.tech)
 # ==============================================================================
@@ -79,8 +79,11 @@ jobs:
             PROFILE_FLAG="--profile search"
           fi
 
-          ssh -i ~/.ssh/id_deploy -p "$DROPLET_PORT" "$DROPLET_USER@$DROPLET_HOST" bash -s <<EOF
+          ssh -i ~/.ssh/id_deploy -p "$DROPLET_PORT" -o BatchMode=yes "$DROPLET_USER@$DROPLET_HOST" \
+            bash -s -- "$DEPLOY_PATH" "$PROFILE_FLAG" <<'EOF'
             set -euo pipefail
+            DEPLOY_PATH="$1"
+            PROFILE_FLAG="$2"
             cd "$DEPLOY_PATH"
             echo ">>> Actualizando código desde origin/main..."
             git fetch origin main --tags
@@ -104,7 +107,10 @@ jobs:
             docker image prune -f
 
             echo ">>> Estado de contenedores:"
-            docker compose -f infra/docker/docker-compose.prod.yml ps
+            docker compose \
+              -f infra/docker/docker-compose.prod.yml \
+              --env-file infra/docker/.env.prod \
+              ps
           EOF
 
       - name: Verificación post-despliegue (Smoke Test HTTPS /api/health)

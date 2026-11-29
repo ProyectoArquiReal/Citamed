@@ -116,11 +116,16 @@ jobs:
       - name: Clonar repositorio
         uses: actions/checkout@v4
 
-      - name: Validar sintaxis de docker-compose.prod.yml
+      - name: Validar sintaxis de docker-compose.prod.yml (core y perfil search)
         run: |
           docker compose \
             -f infra/docker/docker-compose.prod.yml \
             --env-file infra/docker/.env.prod.example \
+            config --quiet
+          docker compose \
+            -f infra/docker/docker-compose.prod.yml \
+            --env-file infra/docker/.env.prod.example \
+            --profile search \
             config --quiet
 
       - name: Probar compilación de Dockerfile.web (sin publicar)

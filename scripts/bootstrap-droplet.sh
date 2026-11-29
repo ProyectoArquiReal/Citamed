@@ -58,9 +58,20 @@ else
   echo "Swap ya configurado."
 fi
 
-echo ">>> [5/5] Preparando directorio /opt/citamed..."
+echo ">>> [5/5] Creando usuario 'deploy' (sin root) y preparando /opt/citamed..."
+if ! id -u deploy >/dev/null 2>&1; then
+  useradd -m -s /bin/bash -G docker deploy
+fi
+if [ -f /root/.ssh/authorized_keys ]; then
+  mkdir -p /home/deploy/.ssh
+  cp /root/.ssh/authorized_keys /home/deploy/.ssh/authorized_keys
+  chown -R deploy:deploy /home/deploy/.ssh
+  chmod 700 /home/deploy/.ssh
+  chmod 600 /home/deploy/.ssh/authorized_keys
+fi
 mkdir -p /opt/citamed
-echo "✅ Servidor listo. Siguiente paso:"
+chown -R deploy:deploy /opt/citamed
+echo "✅ Servidor listo. Siguiente paso (como usuario deploy):"
 echo "   1) git clone https://github.com/ProyectoArquiReal/Citamed.git /opt/citamed"
 echo "   2) cd /opt/citamed && cp infra/docker/.env.prod.example infra/docker/.env.prod"
 echo "   3) Editar infra/docker/.env.prod con secretos reales y ejecutar docker compose up -d --build"

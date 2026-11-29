@@ -47,10 +47,13 @@ FAILURES=0
 check_http "web_root" "${APP_URL}/" || FAILURES=$((FAILURES + 1))
 check_http "api_health" "${APP_URL}/api/health" || FAILURES=$((FAILURES + 1))
 
-# Si corre en el servidor con Docker, muestra también estado de contenedores
-if command -v docker >/dev/null 2>&1 && [ -f "infra/docker/docker-compose.prod.yml" ]; then
+# Si corre en el servidor con Docker y .env.prod, muestra también estado de contenedores
+if command -v docker >/dev/null 2>&1 && [ -f "infra/docker/docker-compose.prod.yml" ] && [ -f "infra/docker/.env.prod" ]; then
   echo ">>> Estado de contenedores locales:"
-  docker compose -f infra/docker/docker-compose.prod.yml ps --format "table {{.Name}}\t{{.Status}}"
+  docker compose \
+    -f infra/docker/docker-compose.prod.yml \
+    --env-file infra/docker/.env.prod \
+    ps --format "table {{.Name}}\t{{.Status}}"
 fi
 
 exit "$FAILURES"
