@@ -19,17 +19,20 @@ export class DatabaseService implements OnModuleDestroy {
       throw new Error('AUTH_DATABASE_URL es obligatorio para el lookup de login con RLS.');
     }
 
+    // Dos pools separados por principio de mínimo privilegio con RLS:
+    // - appPool (agenda_app): opera siempre dentro de un consultorio vía set_config.
+    // - authPool (agenda_auth): solo puede hacer SELECT de columnas de login antes de conocer el tenant.
     this.appPool = new Pool({
       connectionString: databaseUrl,
       max: 20,
       idleTimeoutMillis: 30_000,
-      application_name: 'clinica-api',
+      application_name: 'citamed-api',
     });
     this.authPool = new Pool({
       connectionString: authDatabaseUrl,
       max: 5,
       idleTimeoutMillis: 30_000,
-      application_name: 'clinica-api-auth',
+      application_name: 'citamed-api-auth',
     });
   }
 
@@ -40,7 +43,10 @@ export class DatabaseService implements OnModuleDestroy {
     try {
       await client.query('BEGIN');
       transactionOpen = true;
+      // Evita bloqueos indefinidos ante alta contención en FOR UPDATE o índices GiST.
       await client.query("SET LOCAL lock_timeout = '3s'");
+      // is_local = true acota app.current_consultorio_id a esta transacción para evitar
+      // fuga de contexto entre consultorios al reutilizar conexiones del pool.
       await client.query(
         "SELECT set_config('app.current_consultorio_id', $1, true)",
         [consultorioId],

@@ -26,6 +26,9 @@ export async function createApp() {
         }),
     }),
   );
-  app.enableCors();
+  const corsOrigin = process.env.CORS_ORIGIN;
+  app.enableCors({
+    origin: corsOrigin ? corsOrigin.split(',').map((o) => o.trim()) : true,
+  });
   return app;
 }

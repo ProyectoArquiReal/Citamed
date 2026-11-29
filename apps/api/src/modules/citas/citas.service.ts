@@ -41,6 +41,8 @@ export class CitasService {
       });
     }
 
+    // Filtra el día completo en la zona horaria del consultorio (ej. America/Guayaquil)
+    // convirtiendo los límites locales a TIMESTAMPTZ para comparar contra UTC almacenado.
     return this.db.withTenantTx(consultorioId, async (client) => {
       const result = await client.query(
         `SELECT
@@ -91,21 +93,21 @@ export class CitasService {
     dto: CreateCitaDto,
   ) {
     return this.db.withTenantTx(consultorioId, async (client) => {
-      const specialist = await client.query<{
+      const especialista = await client.query<{
         id: string;
         activo: boolean;
       }>(
         'SELECT id, activo FROM especialistas WHERE id = $1',
         [dto.especialistaId],
       );
-      if (!specialist.rows[0]?.activo) {
+      if (!especialista.rows[0]?.activo) {
         throw new NotFoundException({
           code: 'ESPECIALISTA_NOT_FOUND',
           message: 'El especialista indicado no existe o está inactivo.',
         });
       }
 
-      const service = await client.query<{
+      const servicio = await client.query<{
         id: string;
         duracion_minutos: number;
         activo: boolean;
@@ -113,7 +115,7 @@ export class CitasService {
         'SELECT id, duracion_minutos, activo FROM servicios WHERE id = $1',
         [dto.servicioId],
       );
-      if (!service.rows[0]?.activo) {
+      if (!servicio.rows[0]?.activo) {
         throw new NotFoundException({
           code: 'SERVICIO_NOT_FOUND',
           message: 'El servicio indicado no existe o está inactivo.',
@@ -128,9 +130,12 @@ export class CitasService {
         });
       }
       const end = new Date(
-        start.getTime() + Number(service.rows[0].duracion_minutos) * 60_000,
+        start.getTime() + Number(servicio.rows[0].duracion_minutos) * 60_000,
       );
 
+      // Doble protección anti-solapamiento:
+      // 1) Consulta previa con tstzrange ('[)') para devolver detalle de la cita en conflicto.
+      // 2) Garantía física en PostgreSQL (EXCLUDE USING gist -> SQLSTATE 23P01) ante concurrencia real.
       const overlap = await client.query<{
         id: string;
         codigo: string;
@@ -202,7 +207,7 @@ export class CitasService {
             dto.servicioId,
             usuarioId,
             dto.pacienteNombre.trim(),
-            dto.pacienteDocumento.trim(),
+            dto.pacienteDocumento?.trim() || null,
             dto.pacienteTelefono?.trim() || null,
             dto.pacienteEmail?.trim().toLowerCase() || null,
             start.toISOString(),
@@ -229,6 +234,8 @@ export class CitasService {
     estado: UpdateEstadoCitaDto,
   ) {
     return this.db.withTenantTx(consultorioId, async (client) => {
+      // FOR UPDATE bloquea la fila de la cita durante la transacción para evitar
+      // transiciones concurrentes contradictorias; version + 1 mantiene trazabilidad optimista.
       const current = await client.query<{
         id: string;
         codigo: string;
@@ -238,8 +245,8 @@ export class CitasService {
         [citaId],
       );
 
-      const appointment = current.rows[0];
-      if (!appointment) {
+      const cita = current.rows[0];
+      if (!cita) {
         throw new NotFoundException({
           code: 'CITA_NOT_FOUND',
           message: 'La cita especificada no existe en este consultorio.',
@@ -247,36 +254,48 @@ export class CitasService {
       }
 
       if (
-        ['COMPLETADA', 'CANCELADA'].includes(appointment.estado) &&
-        appointment.estado !== estado.estado
+        ['COMPLETADA', 'CANCELADA'].includes(cita.estado) &&
+        cita.estado !== estado.estado
       ) {
         throw new ConflictException({
           code: 'INVALID_STATE_TRANSITION',
-          message: `No se puede cambiar una cita en estado ${appointment.estado} a ${estado.estado}.`,
+          message: `No se puede cambiar una cita en estado ${cita.estado} a ${estado.estado}.`,
         });
       }
 
-      const updated = await client.query(
-        `UPDATE citas
-         SET estado = $1::estado_cita,
-             motivo_cancelacion = CASE
-               WHEN $1::estado_cita = 'CANCELADA'::estado_cita
-                 THEN COALESCE($2, motivo_cancelacion)
-               ELSE motivo_cancelacion
-             END,
-             version = version + 1
-         WHERE id = $3
-         RETURNING
-           id,
-           codigo,
-           estado,
-           fecha_inicio AS "fechaInicio",
-           fecha_fin AS "fechaFin",
-           motivo_cancelacion AS "motivoCancelacion",
-           updated_at AS "updatedAt"`,
-        [estado.estado, estado.motivoCancelacion ?? null, citaId],
-      );
-      return updated.rows[0];
+      try {
+        const updated = await client.query(
+          `UPDATE citas
+           SET estado = $1::estado_cita,
+               motivo_cancelacion = CASE
+                 WHEN $1::estado_cita = 'CANCELADA'::estado_cita
+                   THEN COALESCE($2, motivo_cancelacion)
+                 ELSE motivo_cancelacion
+               END,
+               version = version + 1
+           WHERE id = $3
+           RETURNING
+             id,
+             codigo,
+             estado,
+             fecha_inicio AS "fechaInicio",
+             fecha_fin AS "fechaFin",
+             motivo_cancelacion AS "motivoCancelacion",
+             updated_at AS "updatedAt"`,
+          [estado.estado, estado.motivoCancelacion ?? null, citaId],
+        );
+        return updated.rows[0];
+      } catch (error) {
+        // Si una cita no bloqueante (ej. EXPIRADA) intenta pasar a RESERVADA sobre una franja ocupada,
+        // PostgreSQL dispara 23P01 (ex_citas_sin_solapamiento) y se traduce a 409 Conflict.
+        if (postgresErrorCode(error) === '23P01') {
+          throw new ConflictException({
+            code: 'SCHEDULE_OVERLAP',
+            message: 'No se puede activar esta cita porque el horario ya está ocupado para el especialista.',
+          });
+        }
+        throw error;
+      }
     });
   }
 }

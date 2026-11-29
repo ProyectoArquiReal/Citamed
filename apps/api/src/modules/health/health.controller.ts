@@ -19,7 +19,7 @@ export class HealthController {
 
       return {
         status: 'ok',
-        service: 'clinica-api',
+        service: 'citamed-api',
         version: '0.1.0',
         database: 'connected',
         timestamp,

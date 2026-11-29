@@ -169,7 +169,7 @@ CREATE TABLE citas (
     -- Datos de paciente en v0.1.0 + columna lista para normalizar tabla pacientes
     paciente_id             UUID         NULL,
     paciente_nombre         VARCHAR(150) NOT NULL,
-    paciente_documento      VARCHAR(30)  NOT NULL,
+    paciente_documento      VARCHAR(30)  NULL,
     paciente_telefono       VARCHAR(30),
     paciente_email          VARCHAR(150),
 
@@ -226,7 +226,7 @@ CREATE TABLE insumos (
     categoria            VARCHAR(80)    NOT NULL DEFAULT 'GENERAL',
     unidad_medida        VARCHAR(30)    NOT NULL, -- ej: UNIDAD, ML, CARTUCHO, KIT
     stock_fisico         NUMERIC(12, 3) NOT NULL DEFAULT 0.000,
-    stock_reservado      NUMERIC(12, 3) NOT NULL DEFAULT 0.000,
+    stock_comprometido   NUMERIC(12, 3) NOT NULL DEFAULT 0.000,
     stock_minimo         NUMERIC(12, 3) NOT NULL DEFAULT 0.000,
     es_critico           BOOLEAN        NOT NULL DEFAULT TRUE,
     controla_vencimiento BOOLEAN        NOT NULL DEFAULT FALSE,
@@ -240,10 +240,10 @@ CREATE TABLE insumos (
 
     -- Invariantes duros de inventario (se explotarán en el motor transaccional v0.2.0)
     CONSTRAINT chk_insumos_stocks_no_negativos CHECK (
-        stock_fisico >= 0 AND stock_reservado >= 0 AND stock_minimo >= 0
+        stock_fisico >= 0 AND stock_comprometido >= 0 AND stock_minimo >= 0
     ),
-    CONSTRAINT chk_insumos_reservado_menor_igual_fisico CHECK (
-        stock_reservado <= stock_fisico
+    CONSTRAINT chk_insumos_comprometido_menor_igual_fisico CHECK (
+        stock_comprometido <= stock_fisico
     )
 );
 

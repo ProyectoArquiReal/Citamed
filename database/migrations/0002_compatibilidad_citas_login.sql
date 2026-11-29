@@ -25,6 +25,7 @@ $$;
 
 CREATE SEQUENCE IF NOT EXISTS citas_codigo_seq AS BIGINT START WITH 1;
 ALTER TABLE citas ADD COLUMN IF NOT EXISTS codigo VARCHAR(20);
+ALTER TABLE citas ALTER COLUMN paciente_documento DROP NOT NULL;
 
 SET LOCAL row_security = off;
 

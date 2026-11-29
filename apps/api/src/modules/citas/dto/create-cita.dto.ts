@@ -21,10 +21,11 @@ export class CreateCitaDto {
   @MaxLength(150)
   pacienteNombre!: string;
 
+  @IsOptional()
   @IsString()
   @MinLength(5)
   @MaxLength(30)
-  pacienteDocumento!: string;
+  pacienteDocumento?: string;
 
   @IsOptional()
   @IsString()

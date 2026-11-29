@@ -27,6 +27,8 @@ export class AuthService {
   ) {}
 
   async login(email: string, password: string) {
+    // Lookup inicial con authPool (rol agenda_auth sin BYPASSRLS): permite localizar el usuario
+    // por email antes de conocer su consultorioId para inicializar RLS.
     const result = await this.db.withAuthClient((client) =>
       client.query<LoginRow>(
         `SELECT id, consultorio_id, email, password_hash, nombre_completo, rol, activo, mfa_habilitado
@@ -56,14 +58,16 @@ export class AuthService {
       });
     }
 
+    // Una vez verificada la contraseña, se valida que el consultorio siga activo y se registra
+    // ultimo_acceso bajo appPool con RLS aislado al consultorioId del usuario.
     const tenantIsActive = await this.db.withTenantTx(
       user.consultorio_id,
       async (client) => {
-        const clinic = await client.query<{ activo: boolean }>(
+        const consultorio = await client.query<{ activo: boolean }>(
           'SELECT activo FROM consultorio_config WHERE id = $1',
           [user.consultorio_id],
         );
-        if (!clinic.rows[0]?.activo) {
+        if (!consultorio.rows[0]?.activo) {
           return false;
         }
 
