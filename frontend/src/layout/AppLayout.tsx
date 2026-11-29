@@ -9,6 +9,7 @@ import { getSession, logout } from "../services/authService";
 const enlaces = [
   { to: "/agendar", texto: "Agendar", Icono: CalendarPlus },
   { to: "/agenda", texto: "Agenda", Icono: CalendarDays },
+  { to: "/inventario", texto: "Inventario", Icono: Package }, // v0.2.0 (ACM-24)
 ];
 
 function claseEnlace({ isActive }: { isActive: boolean }) {
@@ -27,14 +28,6 @@ function Enlaces({ alHacerClic }: { alHacerClic?: () => void }) {
           {texto}
         </NavLink>
       ))}
-      <span
-        title="Disponible en v0.2.0"
-        className="flex cursor-not-allowed items-center gap-2 px-3 py-2 text-sm text-slate-400"
-      >
-        <Package className="h-4 w-4" />
-        Inventario
-        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">En construcción</span>
-      </span>
     </>
   );
 }

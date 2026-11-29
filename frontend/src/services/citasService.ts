@@ -50,6 +50,12 @@ export function mensajeDeError(error: unknown): string {
   if (status === 404) return 'La cita ya no existe.';
   // 409: otra recepcionista modificó la misma cita (concurrencia) o no hay stock/horario.
   if (status === 409) return 'Otra persona modificó esta cita. Actualiza la agenda.';
+  // 422: datos inválidos (ej. cantidad de reposición <= 0). Se muestra el motivo que da el servidor.
+  if (status === 422) {
+    if (error instanceof ErrorMock) return error.message;
+    const data = axios.isAxiosError(error) ? error.response?.data : undefined;
+    return typeof data?.message === 'string' ? data.message : 'Revisa los datos ingresados.';
+  }
   if (status >= 500) return 'El servidor tuvo un problema. Intenta de nuevo.';
   return `Ocurrió un error (${status}).`;
 }
