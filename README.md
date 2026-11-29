@@ -16,7 +16,7 @@ Plataforma **Micro-SaaS B2B** diseñada para consultorios odontológicos, estét
 ## Arquitectura del Sistema
 
 ### 1. Stack y Diseño (DDD + Atomic Design)
-- **Backend (`apps/api`):** TypeScript + **NestJS** bajo **Monolito Modular + DDD** (`domain/`, `application/`, `infrastructure/`), autenticación JWT + Argon2id y aislamiento multi-tenant con **Row-Level Security (RLS)**.
+- **Backend (`apps/api`):** TypeScript + **NestJS** bajo **Monolito Modular + DDD**, autenticación JWT + Argon2id y aislamiento multi-tenant con **Row-Level Security (RLS)** y dos pools dedicados (`agenda_app` y `agenda_auth`).
 - **Frontend (`frontend`):** React 19 + TypeScript + Vite + Tailwind CSS v4 organizado bajo **Atomic Design** (`atoms/`, `molecules/`, `organisms/`, `templates/`, `pages/`).
 - **Infraestructura y SSL (`infra/`):** **Docker Compose** + **Caddy 2** (Reverse Proxy con certificados HTTPS/SSL automáticos vía Let's Encrypt).
 - **CI/CD y QA (`.github/workflows/`):** **GitHub Actions** (`ci.yml` + `cd.yml`) + **SonarQube Cloud** (`sonar-project.properties`).
@@ -36,14 +36,14 @@ Plataforma **Micro-SaaS B2B** diseñada para consultorios odontológicos, estét
 ```text
 Citamed/
 ├── .github/workflows/          # Pipelines CI (lint, build, tests, SonarQube) y CD (SSH Deploy)
-├── apps/api/                   # Backend NestJS (DDD Modular) [en integración vía PR #8]
-├── database/                   # Migraciones SQL versionadas, RLS y seeds [en integración vía PR #8]
+├── apps/api/                   # Backend NestJS (API REST, JWT + Argon2id, RLS multi-tenant)
+├── database/                   # Migraciones SQL versionadas, RLS, roles dev y seeds idempotentes
 ├── docs/                       # Guía de Defensa desde 0, SLA, CI/CD y documentación técnica
 ├── frontend/                   # SPA React + TypeScript + Vite + Tailwind CSS v4
 ├── infra/
 │   ├── caddy/Caddyfile         # Reverse Proxy + HTTPS automático Let's Encrypt
 │   └── docker/                 # Dockerfiles multi-stage, nginx SPA, docker-compose.prod.yml y .env.prod.example
-├── scripts/                    # Bootstrap de Droplet Ubuntu y monitor de disponibilidad SLA
+├── scripts/                    # Bootstrap de VM Ubuntu, init de roles PostgreSQL y monitor SLA
 ├── AGENTS.md                   # Contexto de integración para agentes IA (Jira, Confluence, GitHub)
 └── sonar-project.properties    # Configuración de análisis estático en SonarQube Cloud
 ```
@@ -51,6 +51,22 @@ Citamed/
 ---
 
 ## Levantar el Proyecto
+
+### Desarrollo local — Base de Datos y Backend (`apps/api`)
+```bash
+docker compose up -d postgres
+cd apps/api
+cp .env.example .env
+npm ci
+npm run start:dev
+```
+- **Migraciones (`database/migrations/`):** `0001_inits_schema.sql` (esquema + RLS + `EXCLUDE USING gist`) y `0002_compatibilidad_citas_login.sql`.
+- **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` (contraseña solo dev: `ClinicaDemo2026!`).
+- **Endpoints v0.1.0:**
+  - `GET /api/health` (`200` / `503` verificando PostgreSQL)
+  - `POST /api/auth/login` (`{ accessToken, tokenType, expiresIn, user }`)
+  - `GET /api/servicios` y `GET /api/especialistas` (`{ data: [...] }`, requiere Bearer JWT)
+  - `GET /api/citas?fecha=YYYY-MM-DD`, `POST /api/citas` (`201` / `409 SCHEDULE_OVERLAP`) y `PATCH /api/citas/:id/estado` (`{ data }`)
 
 ### Desarrollo local — Frontend
 ```bash
