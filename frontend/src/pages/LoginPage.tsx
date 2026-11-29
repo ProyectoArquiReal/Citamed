@@ -10,11 +10,13 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Recepción aterriza en su tablero operativo (/agenda). Admin de Bodega va a /inicio
+  // mientras /inventario (ACM-24, v0.2.0) sigue "En construcción" en la barra de navegación.
   const redirectByRole = (role: UserRole) => {
     if (role === 'ADMIN_BODEGA') {
-      navigate('/inventario');
+      navigate('/inicio');
     } else {
-      navigate('/agendar');
+      navigate('/agenda');
     }
   };
 

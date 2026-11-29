@@ -1,1 +1,88 @@
-# Agenda
+# Citamed — Agendamiento Médico Vinculado a Inventario Crítico
+
+Plataforma **Micro-SaaS B2B** diseñada para consultorios odontológicos, estéticos y podológicos (1 a 3 sillones) que vincula en tiempo real la disponibilidad de la agenda médica con el **Top 15 de insumos críticos** mediante contabilidad de inventario en dos fases (*Stock Físico*, *Stock Comprometido* y *Stock Disponible Real*) y **Bloqueo Preventivo**.
+
+---
+
+## Enlaces del Proyecto
+- **Producción (HTTPS en Azure + Caddy):** https://citamed.me
+- **Jira (Tablero Scrum `ACM`):** https://uce-team-zvbuh0am.atlassian.net/jira/software/projects/ACM
+- **Confluence (Documentación AI-Ready `ADCM`):** https://uce-team-zvbuh0am.atlassian.net/wiki/spaces/ADCM/overview
+- **Guía de Defensa DevOps & Arquitectura (desde 0):** [docs/GUIA_DEFENSA_DEVOPS.md](docs/GUIA_DEFENSA_DEVOPS.md)
+- **Monitoreo SLA, Minutos CI/CD y GitHub Education:** [docs/MONITOREO_SLA_Y_CICD.md](docs/MONITOREO_SLA_Y_CICD.md)
+
+---
+
+## Arquitectura del Sistema
+
+### 1. Stack y Diseño (DDD + Atomic Design)
+- **Backend (`apps/api`):** TypeScript + **NestJS** bajo **Monolito Modular + DDD** (`domain/`, `application/`, `infrastructure/`), autenticación JWT + Argon2id y aislamiento multi-tenant con **Row-Level Security (RLS)**.
+- **Frontend (`frontend`):** React 19 + TypeScript + Vite + Tailwind CSS v4 organizado bajo **Atomic Design** (`atoms/`, `molecules/`, `organisms/`, `templates/`, `pages/`).
+- **Infraestructura y SSL (`infra/`):** **Docker Compose** + **Caddy 2** (Reverse Proxy con certificados HTTPS/SSL automáticos vía Let's Encrypt).
+- **CI/CD y QA (`.github/workflows/`):** **GitHub Actions** (`ci.yml` + `cd.yml`) + **SonarQube Cloud** (`sonar-project.properties`).
+
+### 2. Persistencia Políglota (`infra/docker/docker-compose.prod.yml`)
+| Tipo | Motor | Rol en Citamed |
+| :--- | :--- | :--- |
+| **SQL Relacional** | **PostgreSQL 16** | Núcleo transaccional ACID: citas, anti-solapamiento (`EXCLUDE USING gist`), RLS multi-tenant e inventario en 2 fases (`FOR UPDATE`). |
+| **NoSQL Key-Value** | **Redis 7** | Caché de catálogos (`servicios`, `especialistas`) y rate-limiting en `/api/auth/login`. |
+| **Multimedia / Objetos** | **MinIO (S3)** | Almacenamiento de comprobantes PDF de cita y adjuntos clínicos fuera de la BD relacional. |
+| **Búsqueda Full-Text** | **Elasticsearch 8** *(perfil `search`)* | Búsqueda tolerante a errores tipográficos de pacientes y códigos `CITA-XXX` (con fallback a PostgreSQL FTS en servidores ≤ 1 GB RAM). |
+
+---
+
+## Estructura del Repositorio
+
+```text
+Citamed/
+├── .github/workflows/          # Pipelines CI (lint, build, tests, SonarQube) y CD (SSH Deploy)
+├── apps/api/                   # Backend NestJS (DDD Modular) [en integración vía PR #8]
+├── database/                   # Migraciones SQL versionadas, RLS y seeds [en integración vía PR #8]
+├── docs/                       # Guía de Defensa desde 0, SLA, CI/CD y documentación técnica
+├── frontend/                   # SPA React + TypeScript + Vite + Tailwind CSS v4
+├── infra/
+│   ├── caddy/Caddyfile         # Reverse Proxy + HTTPS automático Let's Encrypt
+│   └── docker/                 # Dockerfiles multi-stage, nginx SPA, docker-compose.prod.yml y .env.prod.example
+├── scripts/                    # Bootstrap de Droplet Ubuntu y monitor de disponibilidad SLA
+├── AGENTS.md                   # Contexto de integración para agentes IA (Jira, Confluence, GitHub)
+└── sonar-project.properties    # Configuración de análisis estático en SonarQube Cloud
+```
+
+---
+
+## Levantar el Proyecto
+
+### Desarrollo local — Frontend
+```bash
+cd frontend
+cp .env.example .env
+npm ci
+npm run dev
+```
+
+### Producción / Staging — Stack Completo con Docker Compose + SSL
+```bash
+# 1. Crear archivo de variables con secretos reales (NO subir a Git)
+cp infra/docker/.env.prod.example infra/docker/.env.prod
+
+# 2. Levantar stack core (PostgreSQL + Redis + MinIO + API + Web + Caddy HTTPS)
+docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod up -d --build
+
+# 3. Opcional: activar también Elasticsearch (requiere >= 2-4 GB RAM)
+docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod --profile search up -d --build
+```
+
+---
+
+## Flujo de Trabajo (GitFlow y Auditoría de PRs)
+- **Ramas:** `main` (producción + tags `v0.1.0`, `v0.2.0`), `develop` (integración), `feature/ACM-<N>-descripcion`.
+- **Commits y PRs:** incluir siempre la clave de Jira (`feat(ACM-<N>): ...`).
+- **Contratos JSON y Glosario DDD:** consultar en Confluence `00 — Contexto Maestro de Ejecución y Entrega` y `01 — Convenciones DDD y Lenguaje Ubicuo`.
+
+---
+
+## Equipo (Grupo 5 — Integración)
+- **Jhonathan Josue Coronel Herrera** — Backend, PostgreSQL, DDD e Inventario
+- **Marcos Brayan Burga Suarez** — Frontend Agendamiento (`/login`, `/agendar`) y Figma Atomic Design
+- **Carlos Daniel Quiros Chulca** — Frontend Operación (`/agenda`, `/inventario`) y QA E2E
+- **Fernando Santiago Lincango Callatasig** — DevOps, Docker, CI/CD, SonarQube, SLA y Documentación

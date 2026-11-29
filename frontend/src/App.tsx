@@ -4,6 +4,7 @@ import { getSession, logout } from './services/authService';
 import AppLayout from './layout/AppLayout';
 import Inicio from './pages/Inicio';
 import Agenda from './pages/Agenda';
+import Agendar from './pages/Agendar';
 
 function PlaceholderView({ title }: { title: string }) {
   const navigate = useNavigate();
@@ -48,10 +49,7 @@ export function App() {
         <Route element={<AppLayout />}>
           <Route path="/inicio" element={<Inicio />} />
           <Route path="/agenda" element={<Agenda />} />
-          <Route
-            path="/agendar"
-            element={<PlaceholderView title="Vista /agendar (Próxima tarea T2.2)" />}
-          />
+          <Route path="/agendar" element={<Agendar />} />
           <Route
             path="/inventario"
             element={<PlaceholderView title="Vista /inventario (Módulo Bodega)" />}

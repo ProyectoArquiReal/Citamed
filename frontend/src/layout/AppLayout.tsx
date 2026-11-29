@@ -97,7 +97,8 @@ export default function AppLayout() {
         )}
       </header>
 
-      {/* CENTRO: aquí se pinta cada página */}
+      {/* CENTRO: <Outlet /> es el hueco donde React Router pinta la ruta hija activa
+          (/inicio, /agenda, /agendar...). Así la barra y el pie se escriben una sola vez. */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
         <Outlet />
       </main>
