@@ -1,26 +1,39 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Provisión de Roles PostgreSQL de Mínimo Privilegio (RLS Multi-Tenant)
+# Inicialización de Migraciones y Roles PostgreSQL (RLS Multi-Tenant)
 # ==============================================================================
-# Se ejecuta automáticamente al inicializar un volumen vacío de PostgreSQL
-# (montado en /docker-entrypoint-initdb.d/99_init_roles.sh).
-# Lee las contraseñas desde APP_DB_PASSWORD y AUTH_DB_PASSWORD (sin hardcodear).
+# Montado en /docker-entrypoint-initdb.d/99_init_roles.sh (volumen vacío).
+# 1) Ejecuta en orden alfabético las migraciones SQL montadas en /migrations.
+# 2) Crea los roles de mínimo privilegio `agenda_app` y `agenda_auth` leyendo
+#    APP_DB_PASSWORD y AUTH_DB_PASSWORD vía set_config/current_setting (seguro
+#    dentro de bloques DO $$ ... $$ donde psql no expande :'var').
 # ==============================================================================
 
 set -euo pipefail
+
+if [ -d /migrations ]; then
+  for f in /migrations/*.sql; do
+    [ -e "$f" ] || continue
+    echo ">>> Aplicando migración inicial: $f"
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -f "$f"
+  done
+fi
 
 psql -v ON_ERROR_STOP=1 \
   --username "$POSTGRES_USER" \
   --dbname "$POSTGRES_DB" \
   -v app_pass="$APP_DB_PASSWORD" \
   -v auth_pass="$AUTH_DB_PASSWORD" <<'EOSQL'
+SELECT set_config('app.init_app_pass', :'app_pass', false);
+SELECT set_config('app.init_auth_pass', :'auth_pass', false);
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agenda_app') THEN
-    EXECUTE format('CREATE ROLE agenda_app LOGIN NOINHERIT NOBYPASSRLS PASSWORD %L', :'app_pass');
+    EXECUTE format('CREATE ROLE agenda_app LOGIN NOINHERIT NOBYPASSRLS PASSWORD %L', current_setting('app.init_app_pass'));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'agenda_auth') THEN
-    EXECUTE format('CREATE ROLE agenda_auth LOGIN NOINHERIT NOBYPASSRLS PASSWORD %L', :'auth_pass');
+    EXECUTE format('CREATE ROLE agenda_auth LOGIN NOINHERIT NOBYPASSRLS PASSWORD %L', current_setting('app.init_auth_pass'));
   END IF;
 END
 $$;
