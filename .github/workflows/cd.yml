@@ -1,5 +1,5 @@
 # ==============================================================================
-# Pipeline de Despliegue Continuo (CD) — DigitalOcean Droplet + Docker Compose
+# Pipeline de Despliegue Continuo (CD) — Microsoft Azure VM + Docker Compose
 # ==============================================================================
 # ¿Cuándo se ejecuta?
 #   - Automáticamente en cada push / merge a `main` (producción).
@@ -7,13 +7,13 @@
 #     (workflow_dispatch), útil para re-desplegar o activar `--profile search`.
 #
 # Secretos requeridos en GitHub (Settings -> Environments -> `production` -> Secrets):
-#   - DROPLET_HOST     : IP pública o dominio del Droplet (ej. 143.198.x.x)
-#   - DROPLET_USER     : Usuario SSH sin privilegios root (ej. deploy)
-#   - DROPLET_SSH_KEY  : Clave privada SSH (ed25519) autorizada en ~/.ssh/authorized_keys
+#   - DROPLET_HOST     : IP pública o dominio de la VM Azure (ej. citamed.me / 20.236.68.177)
+#   - DROPLET_USER     : Usuario SSH sin root en Azure (ej. azureuser o deploy)
+#   - DROPLET_SSH_KEY  : Clave privada SSH autorizada en ~/.ssh/authorized_keys
 #   - DROPLET_PORT     : (Opcional) Puerto SSH, por defecto 22
 # Variables (Settings -> Environments -> `production` -> Variables, o Repository Variables):
 #   - DEPLOY_PATH      : Ruta del repo en el servidor (ej. /opt/citamed)
-#   - APP_DOMAIN       : Dominio público HTTPS (ej. citamed.tudominio.tech)
+#   - APP_DOMAIN       : Dominio público HTTPS (citamed.me)
 # ==============================================================================
 
 name: CD — Despliegue a Producción
@@ -95,6 +95,9 @@ jobs:
               echo "❌ No existe infra/docker/.env.prod en el servidor."
               exit 1
             fi
+
+            echo ">>> Liberando contenedor temporal 'caddy' si existía de pruebas previas..."
+            docker rm -f caddy 2>/dev/null || true
 
             echo ">>> Reconstruyendo y levantando stack Docker Compose..."
             docker compose \

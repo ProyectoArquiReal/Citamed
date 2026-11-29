@@ -55,5 +55,5 @@
 - **Cómo verificar:** entrar a `https://education.github.com/pack` con correo institucional `@uce.edu.ec` y comprobante de matrícula/carnet vigente.
 - **Herramientas aprovechadas en Citamed:**
   1. **GitHub Pro:** repositorios privados avanzados, reglas de protección de ramas y 3,000 min/mes.
-  2. **DigitalOcean (\$200 USD crédito):** alojamiento IaaS del Droplet Ubuntu de producción.
-  3. **Namecheap / `.tech`:** dominio gratuito por 1 año para HTTPS público con Caddy + Let's Encrypt.
+  2. **Microsoft Azure (\$200 USD crédito):** alojamiento IaaS de la VM Ubuntu de producción (`20.236.68.177`, NSG con TCP 80/443 y UDP 443).
+  3. **Namecheap (`.me`):** dominio gratuito **`https://citamed.me`** por 1 año con HTTPS automático vía Caddy + Let's Encrypt.

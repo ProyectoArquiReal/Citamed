@@ -5,6 +5,7 @@ Plataforma **Micro-SaaS B2B** diseñada para consultorios odontológicos, estét
 ---
 
 ## Enlaces del Proyecto
+- **Producción (HTTPS en Azure + Caddy):** https://citamed.me
 - **Jira (Tablero Scrum `ACM`):** https://uce-team-zvbuh0am.atlassian.net/jira/software/projects/ACM
 - **Confluence (Documentación AI-Ready `ADCM`):** https://uce-team-zvbuh0am.atlassian.net/wiki/spaces/ADCM/overview
 - **Guía de Defensa DevOps & Arquitectura (desde 0):** [docs/GUIA_DEFENSA_DEVOPS.md](docs/GUIA_DEFENSA_DEVOPS.md)

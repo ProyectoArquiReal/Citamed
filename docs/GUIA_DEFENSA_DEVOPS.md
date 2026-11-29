@@ -185,26 +185,21 @@ En Citamed se justifica con 4 casos concretos:
 
 ---
 
-## 4. Checklist Manual (Lo único que necesitas hacer tú para encender Producción)
+## 4. Checklist Manual (Lo que ya hiciste en Azure y lo único que falta)
 
-Todo el código de infraestructura y pipelines ya está creado. Cuando tengas acceso a tus cuentas, solo te falta hacer estos **5 pasos manuales (~20 minutos)**:
+Tu servidor **Microsoft Azure (`20.236.68.177`)**, el dominio **`https://citamed.me`** (Namecheap `.me` del Student Pack), **Docker** y el contenedor inicial de **Caddy HTTPS** ya están funcionando (ver `Scripts usados en Azure` en Confluence). Solo faltan estos **3 pasos finales (~10 minutos)** para activar el despliegue automático completo:
 
-1. **Crear el Droplet en DigitalOcean (con crédito de GitHub Student Pack):**
-   - Región: `NYC1` o `NYC3`, Imagen: `Ubuntu 24.04 LTS`, Plan: `Basic Regular 2 GB RAM` (o `1 GB RAM` sin `--profile search`).
-   - Anota la **IP pública** del Droplet.
-2. **Apuntar tu dominio gratuito (Namecheap / `.tech` del Student Pack):**
-   - En el panel DNS de tu dominio, crea un **Registro `A`**: Host `@` (o `citamed`) → Valor `<IP_PUBLICA_DEL_DROPLET>`, TTL automático.
-   - Verifica desde tu PC: `nslookup citamed.tudominio.tech` debe devolver la IP del Droplet.
-3. **Preparar el servidor en 1 comando (conectado por SSH como `root`):**
+1. **Clonar el repo y crear `.env.prod` en la VM de Azure (como `azureuser`):**
    ```bash
+   sudo mkdir -p /opt/citamed && sudo chown -R azureuser:azureuser /opt/citamed
    git clone https://github.com/ProyectoArquiReal/Citamed.git /opt/citamed
    cd /opt/citamed
-   bash scripts/bootstrap-droplet.sh
    cp infra/docker/.env.prod.example infra/docker/.env.prod
-   nano infra/docker/.env.prod   # Rellenar dominio y contraseñas fuertes
+   nano infra/docker/.env.prod   # Rellenar contraseñas fuertes (APP_DOMAIN=citamed.me ya viene listo)
+   docker rm -f caddy 2>/dev/null || true   # Libera 80/443 del contenedor de prueba
    ```
-4. **Configurar GitHub Secrets y Variables (`Settings → Secrets and variables → Actions`):**
-   - **Secrets:** `DROPLET_HOST`, `DROPLET_USER`, `DROPLET_SSH_KEY` (clave privada), `SONAR_TOKEN` (generado en https://sonarcloud.io).
-   - **Variables:** `APP_DOMAIN` (ej. `citamed.tudominio.tech`), `DEPLOY_PATH` (`/opt/citamed`).
-5. **Activar monitoreo externo gratuito (evidencia de SLA — Grupo 1):**
-   - Crear cuenta gratis en **UptimeRobot** (`uptimerobot.com`) y añadir un monitor HTTP(S) cada 5 minutos apuntando a `https://<tu-dominio>/api/health`.
+2. **Configurar GitHub Secrets y Variables (`Settings → Environments → production`):**
+   - **Secrets:** `DROPLET_HOST` (`20.236.68.177`), `DROPLET_USER` (`azureuser`), `DROPLET_SSH_KEY` (clave privada SSH), `SONAR_TOKEN` (generado en https://sonarcloud.io).
+   - **Variables:** `APP_DOMAIN` (`citamed.me`), `DEPLOY_PATH` (`/opt/citamed`).
+3. **Activar monitoreo externo gratuito (evidencia de SLA — Grupo 1):**
+   - Crear cuenta gratis en **UptimeRobot** (`uptimerobot.com`) y añadir un monitor HTTP(S) cada 5 minutos apuntando a `https://citamed.me/api/health`.
