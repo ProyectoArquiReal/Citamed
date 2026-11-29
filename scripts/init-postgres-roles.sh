@@ -19,6 +19,14 @@ if [ -d /migrations ]; then
   done
 fi
 
+if [ -d /seeds ]; then
+  for f in /seeds/*.sql; do
+    [ -e "$f" ] || continue
+    echo ">>> Aplicando seed inicial idempotente: $f"
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -f "$f"
+  done
+fi
+
 psql -v ON_ERROR_STOP=1 \
   --username "$POSTGRES_USER" \
   --dbname "$POSTGRES_DB" \

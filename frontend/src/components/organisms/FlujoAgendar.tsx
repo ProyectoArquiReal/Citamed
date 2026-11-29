@@ -310,7 +310,7 @@ export default function FlujoAgendar() {
                     <div className="mt-4 space-y-2 border-t border-slate-100 pt-2.5 text-xs">
                       <div className="flex items-center justify-between text-slate-700">
                         <span>{srv.duracionMinutos} min</span>
-                        <span className="font-semibold">${srv.precioBase.toFixed(2)}</span>
+                        <span className="font-semibold">${Number(srv.precioBase).toFixed(2)}</span>
                       </div>
                       {/* Espacio reservado para el indicador de stock/insumos de v0.2.0 */}
                       <div

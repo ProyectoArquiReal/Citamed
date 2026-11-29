@@ -14,7 +14,9 @@ import { fechaLocal } from '../utils/fechas';
 
 // Modo datos de prueba para /agenda mientras el backend (ACM-6 / PR #8) no esté desplegado.
 // Para usar la API real: VITE_USE_MOCKS=false en .env
-export const USANDO_MOCKS = import.meta.env.VITE_USE_MOCKS !== 'false';
+// Regla oficial: solo se usan mocks si se piden explícitamente; si la variable falta
+// (p. ej. en producción) siempre se llama a la API real.
+export const USANDO_MOCKS = import.meta.env.VITE_USE_MOCKS === 'true';
 
 // Con VITE_MOCK_ERRORES=true el mock falla a propósito para demostrar el manejo de errores.
 const MOCK_ERRORES = import.meta.env.VITE_MOCK_ERRORES === 'true';
