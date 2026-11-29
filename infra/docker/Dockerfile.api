@@ -1,0 +1,46 @@
+# ==============================================================================
+# Dockerfile Multi-Stage — Backend Citamed (NestJS + TypeScript + Argon2)
+# ==============================================================================
+# ¿Por qué node:22-bookworm-slim en lugar de Alpine?
+#   - `argon2` usa binarios nativos compilados contra glibc (Debian/Ubuntu).
+#   - En Alpine (musl) suele requerir compilar desde C++ (python3/make/g++),
+#     aumentando tiempo de build y riesgo de fallos. `bookworm-slim` es liviano
+#     y ejecuta `argon2` de forma inmediata y estable.
+# ==============================================================================
+
+# --- Etapa 1: Compilación (Build) ---------------------------------------------
+FROM node:22-bookworm-slim AS builder
+
+WORKDIR /app
+
+COPY apps/api/package.json apps/api/package-lock.json ./
+RUN npm ci
+
+COPY apps/api/ ./
+RUN npm run build
+
+# Eliminamos devDependencies para dejar solo librerías necesarias en producción
+RUN npm prune --omit=dev
+
+# --- Etapa 2: Ejecución (Runtime) ---------------------------------------------
+FROM node:22-bookworm-slim AS runtime
+
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+
+# Copiamos únicamente el bundle compilado (dist/) y las dependencias de runtime
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+
+# Principio de mínimo privilegio: nunca correr la API como usuario root
+USER node
+
+EXPOSE 3000
+
+# Healthcheck: consulta GET /api/health (verifica proceso Node + conexión PostgreSQL)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+CMD ["node", "dist/main.js"]

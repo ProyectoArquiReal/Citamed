@@ -1,0 +1,17 @@
+# Secretos y variables de entorno (NUNCA subir a Git)
+.env
+.env.*
+!.env.example
+!infra/docker/.env.prod.example
+!frontend/.env.example
+
+# Dependencias y compilados
+node_modules/
+dist/
+coverage/
+
+# Logs operativos y sistema
+*.log
+sla-monitor.log
+.DS_Store
+Thumbs.db
