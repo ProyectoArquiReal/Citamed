@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { login, loginDemo } from '../services/authService';
+import { USANDO_MOCKS } from '../services/citasService';
 import type { UserRole } from '../types/auth';
 
 export function LoginPage() {
@@ -87,25 +88,27 @@ export function LoginPage() {
           </button>
         </form>
 
-        <div style={styles.demoBox}>
-          <p style={styles.demoText}>Acceso rápido (Modo prueba sin Backend):</p>
-          <div style={styles.demoButtons}>
-            <button
-              type="button"
-              onClick={() => handleDemoLogin('RECEPCION')}
-              style={styles.demoButton}
-            >
-              Entrar como Recepción
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDemoLogin('ADMIN_BODEGA')}
-              style={styles.demoButton}
-            >
-              Entrar como Bodega
-            </button>
+        {USANDO_MOCKS && (
+          <div style={styles.demoBox}>
+            <p style={styles.demoText}>Acceso rápido (Modo prueba sin Backend):</p>
+            <div style={styles.demoButtons}>
+              <button
+                type="button"
+                onClick={() => handleDemoLogin('RECEPCION')}
+                style={styles.demoButton}
+              >
+                Entrar como Recepción
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoLogin('ADMIN_BODEGA')}
+                style={styles.demoButton}
+              >
+                Entrar como Bodega
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
