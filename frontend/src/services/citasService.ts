@@ -2,6 +2,8 @@ import axios from 'axios';
 import { api } from './api';
 import type {
   ApiDataResponse,
+  CambiarEstadoCitaRequest,
+  CambiarEstadoCitaResponse,
   CitaResumen,
   CrearCitaRequest,
   Especialista,
@@ -100,4 +102,27 @@ export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen>
 
     throw error;
   }
+}
+
+// PATCH /api/citas/:id/estado → { data: { id, codigo, estado, updatedAt } }  (T3.3 - ACM-12)
+// Un 409 aquí significa que otra recepcionista cambió la misma cita antes (concurrencia):
+// la UI no lo oculta, avisa y pide actualizar la agenda (ver mensajeDeError).
+export async function cambiarEstadoCita(
+  id: string,
+  payload: CambiarEstadoCitaRequest,
+): Promise<CambiarEstadoCitaResponse> {
+  if (USANDO_MOCKS) {
+    await esperar(800);
+    if (MOCK_ERRORES) throw new ErrorMock(409, 'Error simulado');
+    const cita = citasMock.find((c) => c.id === id);
+    if (!cita) throw new ErrorMock(404, 'Cita no encontrada');
+    if (cita.estado !== 'RESERVADA') throw new ErrorMock(409, 'La cita ya no está reservada');
+    cita.estado = payload.estado;
+    return { id: cita.id, codigo: cita.codigo, estado: cita.estado, updatedAt: new Date().toISOString() };
+  }
+  const response = await api.patch<ApiDataResponse<CambiarEstadoCitaResponse>>(
+    `/citas/${encodeURIComponent(id)}/estado`,
+    payload,
+  );
+  return response.data.data;
 }
