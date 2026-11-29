@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import type { CitaResumen } from "../types/agenda";
-import { listarCitasPorFecha, mensajeDeError, USANDO_MOCKS } from "../services/citasService";
-import { fechaLarga, hoy } from "../utils/fechas";
+import type { CambiarEstadoCitaRequest, CitaResumen } from "../types/agenda";
+import { cambiarEstadoCita, listarCitasPorFecha, mensajeDeError, USANDO_MOCKS } from "../services/citasService";
+import { ESTADOS } from "../constants/estados";
+import { fechaLarga, horaLocal, hoy } from "../utils/fechas";
+import Aviso, { type TipoAviso } from "../components/atoms/Aviso";
 import Esqueleto from "../components/atoms/Esqueleto";
 import SelectorFecha from "../components/molecules/SelectorFecha";
 import ResumenDia from "../components/molecules/ResumenDia";
 import PanelMensaje from "../components/molecules/PanelMensaje";
+import AccionesCita from "../components/molecules/AccionesCita";
 import ListadoCitas from "../components/organisms/ListadoCitas";
 
-// Página /agenda — Tablero Diario (T3.2 - ACM-11).
+type NuevoEstado = CambiarEstadoCitaRequest["estado"];
+
+// Página /agenda — Tablero Diario (T3.2 - ACM-11) + acciones Completar/Cancelar (T3.3 - ACM-12).
 // La página solo maneja ESTADO y DATOS; la presentación vive en átomos/moléculas/organismos.
 export default function Agenda() {
   const [fecha, setFecha] = useState(hoy());
@@ -16,9 +21,10 @@ export default function Agenda() {
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [recargas, setRecargas] = useState(0);
-  // id de cita -> acción que se está procesando (para mostrar el spinner en ese botón)
-  const [procesando, setProcesando] = useState<Record<string, EstadoCita>>({});
-  const [aviso, setAviso] = useState<Aviso | null>(null);
+  // Estado de UI POR FILA (id de cita → acción en curso): cada cita tiene su propio spinner
+  // y la recepcionista puede seguir operando otras citas mientras una se procesa.
+  const [procesando, setProcesando] = useState<Record<string, NuevoEstado>>({});
+  const [aviso, setAviso] = useState<{ tipo: TipoAviso; texto: string } | null>(null);
 
   useEffect(() => {
     // Evita una race condition: si el usuario cambia de día rápido, la respuesta de la fecha
@@ -60,6 +66,33 @@ export default function Agenda() {
     setRecargas((n) => n + 1);
   }
 
+  // T3.3: PATCH /citas/:id/estado y actualización inmediata del tablero (sin recargar la página).
+  async function ejecutarAccion(cita: CitaResumen, nuevo: NuevoEstado) {
+    if (
+      nuevo === "CANCELADA" &&
+      !window.confirm(`¿Cancelar la cita de ${cita.pacienteNombre} a las ${horaLocal(cita.fechaInicio)}?`)
+    ) {
+      return;
+    }
+
+    setProcesando((p) => ({ ...p, [cita.id]: nuevo }));
+    setAviso(null);
+    try {
+      const actualizada = await cambiarEstadoCita(cita.id, { estado: nuevo });
+      // Se usa el estado que confirma el backend (fuente de verdad), no el que se pidió.
+      setCitas((lista) => lista.map((c) => (c.id === actualizada.id ? { ...c, estado: actualizada.estado } : c)));
+      setAviso({ tipo: "ok", texto: `Cita ${actualizada.codigo} de ${cita.pacienteNombre} marcada como ${ESTADOS[actualizada.estado].etiqueta.toLowerCase()}.` });
+    } catch (error) {
+      setAviso({ tipo: "error", texto: mensajeDeError(error) });
+    } finally {
+      setProcesando((p) => {
+        const resto = { ...p };
+        delete resto[cita.id];
+        return resto;
+      });
+    }
+  }
+
   // Orden cronológico por fechaInicio (la API no garantiza orden).
   const ordenadas = useMemo(
     () => [...citas].sort((a, b) => new Date(a.fechaInicio).getTime() - new Date(b.fechaInicio).getTime()),
@@ -84,6 +117,8 @@ export default function Agenda() {
 
       {!cargando && !errorCarga && <ResumenDia citas={citas} />}
 
+      {aviso && <Aviso tipo={aviso.tipo} texto={aviso.texto} />}
+
       {cargando ? (
         <Esqueleto />
       ) : errorCarga ? (
@@ -91,7 +126,10 @@ export default function Agenda() {
       ) : ordenadas.length === 0 ? (
         <PanelMensaje tipo="vacio" titulo="No hay citas para este día" detalle="Elige otra fecha o agenda una nueva cita." />
       ) : (
-        <ListadoCitas citas={ordenadas} />
+        <ListadoCitas
+          citas={ordenadas}
+          renderAcciones={(c) => <AccionesCita cita={c} enCurso={procesando[c.id]} onAccion={ejecutarAccion} />}
+        />
       )}
     </div>
   );

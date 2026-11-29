@@ -44,3 +44,16 @@ export interface CitaResumen {
 export interface ApiDataResponse<T> {
   data: T;
 }
+
+// PATCH /api/citas/:id/estado (contrato oficial §1.3) — solo transiciones desde RESERVADA.
+export interface CambiarEstadoCitaRequest {
+  estado: Exclude<EstadoCita, 'RESERVADA'>;
+  motivoCancelacion?: string;
+}
+
+export interface CambiarEstadoCitaResponse {
+  id: string;
+  codigo: string;
+  estado: EstadoCita;
+  updatedAt: string;
+}
