@@ -1,53 +1,104 @@
-# Agenda
+# Citamed — Agendamiento Médico Vinculado a Inventario Crítico
 
-## Migraciones
+Plataforma **Micro-SaaS B2B** diseñada para consultorios odontológicos, estéticos y podológicos (1 a 3 sillones) que vincula en tiempo real la disponibilidad de la agenda médica con el **Top 15 de insumos críticos** mediante contabilidad de inventario en dos fases (*Stock Físico*, *Stock Comprometido* y *Stock Disponible Real*) y **Bloqueo Preventivo**.
 
-- Base nueva: ejecutar `database/migrations/0001_inits_schema.sql` y después `database/migrations/0002_compatibilidad_citas_login.sql`.
-- Base que ya ejecutó la migración 0001: ejecutar solo la 0002. Su backfill requiere un rol de migración con permiso para operar sobre todos los tenants; `row_security = off` hace que falle explícitamente si RLS lo bloquearía.
+---
 
-## Login con RLS
+## Enlaces del Proyecto
+- **Producción (HTTPS en Azure + Caddy):** https://citamed.me
+- **Jira (Tablero Scrum `ACM`):** https://uce-team-zvbuh0am.atlassian.net/jira/software/projects/ACM
+- **Confluence (Documentación AI-Ready `ADCM`):** https://uce-team-zvbuh0am.atlassian.net/wiki/spaces/ADCM/overview
+- **Guía de Defensa DevOps & Arquitectura (desde 0):** [docs/GUIA_DEFENSA_DEVOPS.md](docs/GUIA_DEFENSA_DEVOPS.md)
+- **Monitoreo SLA, Minutos CI/CD y GitHub Education:** [docs/MONITOREO_SLA_Y_CICD.md](docs/MONITOREO_SLA_Y_CICD.md)
 
-La política `rls_usuarios_login_lookup` autoriza búsquedas globales solo cuando `current_user` es `agenda_auth`. Provisiona este rol fuera de las migraciones, sin `BYPASSRLS`, y úsalo únicamente en un pool de conexiones de login:
+---
 
-```sql
-CREATE ROLE agenda_auth LOGIN NOINHERIT NOBYPASSRLS;
-GRANT SELECT (id, consultorio_id, email, password_hash, nombre_completo, rol, mfa_habilitado, activo)
-    ON usuarios TO agenda_auth;
+## Arquitectura del Sistema
+
+### 1. Stack y Diseño (DDD + Atomic Design)
+- **Backend (`apps/api`):** TypeScript + **NestJS** bajo **Monolito Modular + DDD**, autenticación JWT + Argon2id y aislamiento multi-tenant con **Row-Level Security (RLS)** y dos pools dedicados (`agenda_app` y `agenda_auth`).
+- **Frontend (`frontend`):** React 19 + TypeScript + Vite + Tailwind CSS v4 organizado bajo **Atomic Design** (`atoms/`, `molecules/`, `organisms/`, `templates/`, `pages/`).
+- **Infraestructura y SSL (`infra/`):** **Docker Compose** + **Caddy 2** (Reverse Proxy con certificados HTTPS/SSL automáticos vía Let's Encrypt).
+- **CI/CD y QA (`.github/workflows/`):** **GitHub Actions** (`ci.yml` + `cd.yml`) + **SonarQube Cloud** (`sonar-project.properties`).
+
+### 2. Persistencia Políglota (`infra/docker/docker-compose.prod.yml`)
+| Tipo | Motor | Rol en Citamed |
+| :--- | :--- | :--- |
+| **SQL Relacional** | **PostgreSQL 16** | Núcleo transaccional ACID: citas, anti-solapamiento (`EXCLUDE USING gist`), RLS multi-tenant e inventario en 2 fases (`FOR UPDATE`). |
+| **NoSQL Key-Value** | **Redis 7** | Caché de catálogos (`servicios`, `especialistas`) y rate-limiting en `/api/auth/login`. |
+| **Multimedia / Objetos** | **MinIO (S3)** | Almacenamiento de comprobantes PDF de cita y adjuntos clínicos fuera de la BD relacional. |
+| **Búsqueda Full-Text** | **Elasticsearch 8** *(perfil `search`)* | Búsqueda tolerante a errores tipográficos de pacientes y códigos `CITA-XXX` (con fallback a PostgreSQL FTS en servidores ≤ 1 GB RAM). |
+
+---
+
+## Estructura del Repositorio
+
+```text
+Citamed/
+├── .github/workflows/          # Pipelines CI (lint, build, tests, SonarQube) y CD (SSH Deploy)
+├── apps/api/                   # Backend NestJS (API REST, JWT + Argon2id, RLS multi-tenant)
+├── database/                   # Migraciones SQL versionadas, RLS, roles dev y seeds idempotentes
+├── docs/                       # Guía de Defensa desde 0, SLA, CI/CD y documentación técnica
+├── frontend/                   # SPA React + TypeScript + Vite + Tailwind CSS v4
+├── infra/
+│   ├── caddy/Caddyfile         # Reverse Proxy + HTTPS automático Let's Encrypt
+│   └── docker/                 # Dockerfiles multi-stage, nginx SPA, docker-compose.prod.yml y .env.prod.example
+├── scripts/                    # Bootstrap de VM Ubuntu, init de roles PostgreSQL y monitor SLA
+├── AGENTS.md                   # Contexto de integración para agentes IA (Jira, Confluence, GitHub)
+└── sonar-project.properties    # Configuración de análisis estático en SonarQube Cloud
 ```
 
-Configura sus credenciales mediante el gestor de secretos del entorno. El endpoint de login debe buscar el correo, comprobar que haya una sola coincidencia activa y validar el hash. Como el correo solo es único dentro de cada consultorio, si hay varias coincidencias el login debe pedir el identificador del consultorio. Después de autenticar, las consultas normales deben usar el rol de aplicación y establecer `app.current_consultorio_id` dentro de cada transacción antes de leer `usuarios`, `consultorio_config` u otras tablas con RLS.
+---
 
-## Códigos visibles de cita
+## Levantar el Proyecto
 
-`citas.codigo` genera identificadores únicos como `CITA-001` y `CITA-842`. Para que el rol de aplicación pueda insertar citas con el valor por defecto, concédele uso de la secuencia:
-
-```sql
-GRANT USAGE, SELECT ON SEQUENCE citas_codigo_seq TO agenda_app;
-```
-
-El comprobante puede obtener la ubicación desde `consultorio_config` (`nombre_comercial`, `direccion`, `telefono_contacto`, `email_contacto`) y los datos del profesional desde `especialistas` (`nombre_completo`, `especialidad`, `registro_profesional`), relacionados por `consultorio_id`. Esos datos ya existen en el esquema y no se duplican en `citas`.
-
-## API local
-
-El backend NestJS vive en `apps/api`. En una instalación local nueva:
-
-```powershell
+### Desarrollo local — Base de Datos y Backend (`apps/api`)
+```bash
 docker compose up -d postgres
 cd apps/api
-Copy-Item .env.example .env
-npm install
+cp .env.example .env
+npm ci
 npm run start:dev
 ```
+- **Migraciones (`database/migrations/`):** `0001_inits_schema.sql` (esquema + RLS + `EXCLUDE USING gist`) y `0002_compatibilidad_citas_login.sql`.
+- **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` (contraseña solo dev: `ClinicaDemo2026!`).
+- **Endpoints v0.1.0:**
+  - `GET /api/health` (`200` / `503` verificando PostgreSQL)
+  - `POST /api/auth/login` (`{ accessToken, tokenType, expiresIn, user }`)
+  - `GET /api/servicios` y `GET /api/especialistas` (`{ data: [...] }`, requiere Bearer JWT)
+  - `GET /api/citas?fecha=YYYY-MM-DD`, `POST /api/citas` (`201` / `409 SCHEDULE_OVERLAP`) y `PATCH /api/citas/:id/estado` (`{ data }`)
 
-El seed local incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec`, ambos con la contraseña de demostración `ClinicaDemo2026!`. Son credenciales solo para desarrollo. Recepción permite probar el login; bodega tiene MFA habilitado y el endpoint responde `401 MFA_REQUIRED` hasta que exista el flujo de segundo factor.
+### Desarrollo local — Frontend
+```bash
+cd frontend
+cp .env.example .env
+npm ci
+npm run dev
+```
 
-Los endpoints implementados son:
+### Producción / Staging — Stack Completo con Docker Compose + SSL
+```bash
+# 1. Crear archivo de variables con secretos reales (NO subir a Git)
+cp infra/docker/.env.prod.example infra/docker/.env.prod
 
-- `GET /api/health`: `200` con estado y conexión a PostgreSQL; `503` si la base no responde.
-- `POST /api/auth/login`: `200` y `{ accessToken, tokenType, expiresIn, user }`; `400` si el correo aparece en varios consultorios; `401` para credenciales inválidas o inactivas.
-- `GET /api/servicios` y `GET /api/especialistas`: `200` con `{ data: [...] }`; requieren Bearer JWT.
-- `GET /api/citas?fecha=YYYY-MM-DD`: `200` con `{ data: [...] }`; interpreta el día en la zona horaria del consultorio.
-- `POST /api/citas`: `201` con `{ data }`; calcula el fin desde la duración del servicio, genera el código desde PostgreSQL y responde `409 SCHEDULE_OVERLAP` ante un choque de horario.
-- `PATCH /api/citas/:id/estado`: `200` con `{ data }`; acepta `RESERVADA`, `COMPLETADA` o `CANCELADA` y bloquea cambios desde estados terminales.
+# 2. Levantar stack core (PostgreSQL + Redis + MinIO + API + Web + Caddy HTTPS)
+docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod up -d --build
 
-Los endpoints de catálogo y citas requieren `Authorization: Bearer <accessToken>`. El backend mantiene un pool `agenda_auth` para el lookup de login y un pool `agenda_app` para las operaciones normales; cada transacción de negocio establece `app.current_consultorio_id` antes de consultar tablas protegidas por RLS.
+# 3. Opcional: activar también Elasticsearch (requiere >= 2-4 GB RAM)
+docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod --profile search up -d --build
+```
+
+---
+
+## Flujo de Trabajo (GitFlow y Auditoría de PRs)
+- **Ramas:** `main` (producción + tags `v0.1.0`, `v0.2.0`), `develop` (integración), `feature/ACM-<N>-descripcion`.
+- **Commits y PRs:** incluir siempre la clave de Jira (`feat(ACM-<N>): ...`).
+- **Contratos JSON y Glosario DDD:** consultar en Confluence `00 — Contexto Maestro de Ejecución y Entrega` y `01 — Convenciones DDD y Lenguaje Ubicuo`.
+
+---
+
+## Equipo (Grupo 5 — Integración)
+- **Jhonathan Josue Coronel Herrera** — Backend, PostgreSQL, DDD e Inventario
+- **Marcos Brayan Burga Suarez** — Frontend Agendamiento (`/login`, `/agendar`) y Figma Atomic Design
+- **Carlos Daniel Quiros Chulca** — Frontend Operación (`/agenda`, `/inventario`) y QA E2E
+- **Fernando Santiago Lincango Callatasig** — DevOps, Docker, CI/CD, SonarQube, SLA y Documentación

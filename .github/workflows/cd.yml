@@ -1,0 +1,139 @@
+# ==============================================================================
+# Pipeline de Despliegue Continuo (CD) — Microsoft Azure VM + Docker Compose
+# ==============================================================================
+# ¿Cuándo se ejecuta?
+#   - Automáticamente en cada push / merge a `main` (producción).
+#   - Manualmente desde GitHub -> Actions -> "CD — Despliegue a Producción"
+#     (workflow_dispatch), útil para re-desplegar o activar `--profile search`.
+#
+# Secretos requeridos en GitHub (Settings -> Environments -> `production` -> Secrets):
+#   - DROPLET_HOST     : IP pública o dominio de la VM Azure (ej. citamed.me / 20.236.68.177)
+#   - DROPLET_USER     : Usuario SSH sin root en Azure (ej. azureuser o deploy)
+#   - DROPLET_SSH_KEY  : Clave privada SSH autorizada en ~/.ssh/authorized_keys
+#   - DROPLET_PORT     : (Opcional) Puerto SSH, por defecto 22
+# Variables (Settings -> Environments -> `production` -> Variables, o Repository Variables):
+#   - DEPLOY_PATH      : Ruta del repo en el servidor (ej. /opt/citamed)
+#   - APP_DOMAIN       : Dominio público HTTPS (citamed.me)
+# ==============================================================================
+
+name: CD — Despliegue a Producción
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      enable_elasticsearch:
+        description: "Activar perfil search (Elasticsearch, requiere >= 2 GB RAM)"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Desplegar en DigitalOcean vía SSH
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Verificar que los secretos de despliegue estén configurados
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          DROPLET_USER: ${{ secrets.DROPLET_USER }}
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+        run: |
+          if [ -z "$DROPLET_HOST" ] || [ -z "$DROPLET_USER" ] || [ -z "$DROPLET_SSH_KEY" ]; then
+            echo "❌ Faltan secretos SSH (DROPLET_HOST, DROPLET_USER o DROPLET_SSH_KEY) en GitHub Environment 'production'."
+            exit 1
+          fi
+
+      - name: Configurar agente SSH en el runner efímero
+        env:
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          DROPLET_PORT: ${{ secrets.DROPLET_PORT || '22' }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DROPLET_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "$DROPLET_PORT" -H "$DROPLET_HOST" >> ~/.ssh/known_hosts
+
+      - name: Actualizar código y reconstruir contenedores en el Droplet
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          DROPLET_USER: ${{ secrets.DROPLET_USER }}
+          DROPLET_PORT: ${{ secrets.DROPLET_PORT || '22' }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/citamed' }}
+          ENABLE_ES: ${{ inputs.enable_elasticsearch || false }}
+        run: |
+          PROFILE_FLAG=""
+          if [ "$ENABLE_ES" = "true" ]; then
+            PROFILE_FLAG="--profile search"
+          fi
+
+          ssh -i ~/.ssh/id_deploy -p "$DROPLET_PORT" -o BatchMode=yes "$DROPLET_USER@$DROPLET_HOST" \
+            bash -s -- "$DEPLOY_PATH" "$PROFILE_FLAG" <<'EOF'
+            set -euo pipefail
+            DEPLOY_PATH="$1"
+            PROFILE_FLAG="$2"
+            cd "$DEPLOY_PATH"
+            echo ">>> Actualizando código desde origin/main..."
+            git fetch origin main --tags
+            git checkout main
+            git pull --ff-only origin main
+
+            echo ">>> Verificando .env.prod..."
+            if [ ! -f "infra/docker/.env.prod" ]; then
+              echo "❌ No existe infra/docker/.env.prod en el servidor."
+              exit 1
+            fi
+
+            echo ">>> Liberando contenedor temporal 'caddy' si existía de pruebas previas..."
+            docker rm -f caddy 2>/dev/null || true
+
+            echo ">>> Reconstruyendo y levantando stack Docker Compose..."
+            docker compose \
+              -f infra/docker/docker-compose.prod.yml \
+              --env-file infra/docker/.env.prod \
+              $PROFILE_FLAG \
+              up -d --build --remove-orphans
+
+            echo ">>> Limpiando imágenes huérfanas para cuidar el disco..."
+            docker image prune -f
+
+            echo ">>> Estado de contenedores:"
+            docker compose \
+              -f infra/docker/docker-compose.prod.yml \
+              --env-file infra/docker/.env.prod \
+              ps
+          EOF
+
+      - name: Verificación post-despliegue (Smoke Test HTTPS /api/health)
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+        run: |
+          if [ -z "$APP_DOMAIN" ]; then
+            echo "ℹ️ Variable APP_DOMAIN no definida; omitiendo smoke test externo."
+            exit 0
+          fi
+
+          echo ">>> Probando https://${APP_DOMAIN}/api/health ..."
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 10 "https://${APP_DOMAIN}/api/health"; then
+              echo ""
+              echo "✅ Producción respondiendo HTTP 200 con HTTPS activo."
+              exit 0
+            fi
+            echo "Intento $i/6 esperando arranque... (5s)"
+            sleep 5
+          done
+          echo "❌ El healthcheck de producción falló tras 6 intentos."
+          exit 1

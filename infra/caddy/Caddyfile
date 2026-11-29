@@ -1,0 +1,42 @@
+# ==============================================================================
+# Caddyfile — Reverse Proxy + SSL/HTTPS Automático (Let's Encrypt) para Citamed
+# ==============================================================================
+# ¿Por qué Caddy en lugar de Nginx + Certbot manual?
+#   - Caddy obtiene y renueva automáticamente los certificados TLS/HTTPS con
+#     Let's Encrypt (protocolo ACME) apenas el dominio DNS (registro A) apunta
+#     a la IP pública del Droplet, y redirige HTTP (80) -> HTTPS (443) solo.
+#   - Al servir Frontend y Backend bajo el MISMO dominio (/api/* y /*),
+#     eliminamos errores de CORS y cookies bloqueadas en producción.
+# ==============================================================================
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	# Compresión moderna para respuestas JSON y estáticos
+	encode zstd gzip
+
+	# Cabeceras de seguridad HTTP estándar (OWASP)
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Todo tráfico a /api/* se enruta internamente al contenedor NestJS (`api:3000`)
+	handle /api/* {
+		reverse_proxy api:3000 {
+			health_uri /api/health
+			health_interval 15s
+			health_timeout 5s
+		}
+	}
+
+	# El resto del tráfico (/, /login, /agendar, /agenda, /inventario) va a Nginx SPA
+	handle {
+		reverse_proxy web:80
+	}
+}

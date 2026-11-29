@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+/* Paleta clínica y tipografía de toda la app (T3.1 - ACM-10) */
+@theme {
+  --color-clinica-50: #f0f9fa;
+  --color-clinica-100: #d9f0f2;
+  --color-clinica-500: #0e9aa7;
+  --color-clinica-600: #0b7f8a;
+  --color-clinica-700: #0a6670;
+  --font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  @apply bg-slate-50 text-slate-800;
+}
