@@ -1,0 +1,38 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { LoginPage } from './pages/LoginPage';
+import AppLayout from './layout/AppLayout';
+import Inicio from './pages/Inicio';
+import Agenda from './pages/Agenda';
+import Agendar from './pages/Agendar';
+import Inventario from './pages/Inventario';
+import EnConstruccion from './pages/EnConstruccion';
+import NoEncontrada from './pages/NoEncontrada';
+import RutaProtegida from './components/RutaProtegida';
+import LimiteDeErrores from './components/LimiteDeErrores';
+import AvisoSesionExpirada from './components/molecules/AvisoSesionExpirada';
+import { INVENTARIO_HABILITADO } from './constants/funciones';
+
+export function App() {
+  return (
+    <LimiteDeErrores>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/login" element={<><AvisoSesionExpirada /><LoginPage /></>} />
+        {/* Rutas internas: exigen sesión y usan el layout global (barra de navegación + pie) */}
+        <Route element={<RutaProtegida />}>
+          <Route element={<AppLayout />}>
+            <Route path="/inicio" element={<Inicio />} />
+            <Route path="/agenda" element={<Agenda />} />
+            <Route path="/agendar" element={<Agendar />} />
+            <Route path="/inventario" element={INVENTARIO_HABILITADO ? <Inventario /> : <EnConstruccion />} />
+          </Route>
+        </Route>
+        <Route path="*" element={<NoEncontrada />} />
+      </Routes>
+    </BrowserRouter>
+    </LimiteDeErrores>
+  );
+}
+
+export default App;
