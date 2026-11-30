@@ -38,6 +38,8 @@ npm run test:e2e:reporte          # abre el reporte HTML con videos y capturas
 ```
 
 ### Flujo crítico contra el backend real
+> El frontend desplegado debe compilarse con `VITE_INVENTARIO=true`; si no, `/inventario` muestra "En construcción" y la prueba no puede leer el stock.
+
 1. Cargar el escenario "última unidad" (idempotente):
    ```bash
    docker compose exec -T postgres psql -U <usuario> -d <bd> < frontend/e2e/fixtures/ultima-unidad.sql

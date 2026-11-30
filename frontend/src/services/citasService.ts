@@ -115,25 +115,6 @@ export async function listarCitasPorFecha(fecha: string): Promise<CitaResumen[]>
   return response.data.data;
 }
 
-// POST /api/citas hoy devuelve servicioId/especialistaId, pero el comprobante necesita los objetos
-// `servicio` y `especialista` del contrato (§1.3). GET /citas sí los trae, así que se relee la cita.
-// Cuando el backend complete la respuesta del POST, la primera línea evita la consulta extra.
-async function completarCita(creada: CitaCreada, payload: CrearCitaRequest): Promise<CitaResumen> {
-  if (creada.servicio && creada.especialista) return creada as CitaResumen;
-  try {
-    const delDia = await listarCitasPorFecha(fechaLocal(creada.fechaInicio));
-    const completa = delDia.find((c) => c.id === creada.id);
-    if (completa) return completa;
-  } catch {
-    // La cita YA está guardada: si falla solo la relectura, se confirma igual con los datos disponibles.
-  }
-  return {
-    ...creada,
-    servicio: { id: payload.servicioId, nombre: 'Ver detalle en la agenda', tipo: 'VALORACION' },
-    especialista: { id: payload.especialistaId, nombreCompleto: 'Ver detalle en la agenda' },
-  };
-}
-
 // Motivo entendible por el que no se registró la reserva.
 function motivoReservaNoRegistrada(error: unknown): string {
   const status = axios.isAxiosError(error) ? error.response?.status : undefined;
@@ -158,10 +139,9 @@ export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen>
     return crearCitaMock(payload);
   }
 
-  let creada: CitaCreada;
   try {
     const response = await api.post<ApiDataResponse<CitaCreada>>('/citas', payload);
-    creada = response.data.data;
+    return response.data.data;
   } catch (error) {
     // El backend responde 409 Conflict ante solapamiento de agenda (EXCLUDE USING gist) o stock insuficiente.
     if (axios.isAxiosError(error) && error.response?.status === 409) {
@@ -178,7 +158,6 @@ export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen>
 
     throw new ReservaNoRegistradaError(motivoReservaNoRegistrada(error));
   }
-  return completarCita(creada, payload);
 }
 
 // PATCH /api/citas/:id/estado → { data: { id, codigo, estado, updatedAt } }  (T3.3 - ACM-12)
