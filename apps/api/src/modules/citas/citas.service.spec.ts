@@ -1,15 +1,20 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+import { ApplicationError } from '../../shared/application/application-error';
 import { DatabaseService } from '../../shared/database/database.service';
 import { GestionarStockCitaUseCase } from '../inventario/application/gestionar-stock-cita.use-case';
 import { StockInsuficienteError } from '../inventario/domain/errores-inventario';
-import { CreateCitaDto } from './dto/create-cita.dto';
-import { UpdateEstadoCitaDto } from './dto/update-estado-cita.dto';
-import { CitasService } from './citas.service';
+import { CambiarEstadoCitaUseCase } from './application/use-cases/cambiar-estado-cita.use-case';
+import { ListarCitasPorFechaUseCase } from './application/use-cases/listar-citas-por-fecha.use-case';
+import { ReservarCitaUseCase } from './application/use-cases/reservar-cita.use-case';
+import {
+  FechaAgendaInvalidaError,
+  TransicionEstadoInvalidaError,
+} from './domain/errors/cita.errors';
+import { PostgresCitaRepository } from './infrastructure/postgres/postgres-cita.repository';
 
 type RespuestaConsulta = { rows: Record<string, unknown>[]; rowCount: number | null };
 
-function crearServicio(
+function crearCasosDeUso(
   respuestas: Array<RespuestaConsulta | Error>,
   stock = {
     reservar: vi.fn().mockResolvedValue(undefined),
@@ -27,11 +32,14 @@ function crearServicio(
     withTenantTx: vi.fn(async (_consultorioId: string, ejecutar: (client: typeof cliente) => unknown) =>
       ejecutar(cliente)),
   };
+  const repository = new PostgresCitaRepository(
+    db as unknown as DatabaseService,
+    stock as unknown as GestionarStockCitaUseCase,
+  );
   return {
-    service: new CitasService(
-      db as unknown as DatabaseService,
-      stock as unknown as GestionarStockCitaUseCase,
-    ),
+    listar: new ListarCitasPorFechaUseCase(repository),
+    reservar: new ReservarCitaUseCase(repository),
+    cambiarEstado: new CambiarEstadoCitaUseCase(repository),
     stock,
     query,
   };
@@ -42,14 +50,12 @@ const dtoCita = {
   servicioId: 'servicio-1',
   pacienteNombre: 'Ana Pérez',
   fechaInicio: '2099-05-05T09:00:00-05:00',
-} as CreateCitaDto;
+};
 
 const especialistaDemo = {
   id: 'especialista-1',
   activo: true,
   nombreCompleto: 'Dra. Camila Morales',
-  especialidad: 'Endodoncia',
-  sillonOCabina: 'Sillón 1',
   horarioLaboral: { dias: [1, 2, 3, 4, 5], inicio: '08:30', fin: '17:30' },
   zonaHoraria: 'America/Guayaquil',
   horarioAtencion: {
@@ -61,7 +67,7 @@ const especialistaDemo = {
 const servicioDemo = {
   id: 'servicio-1',
   nombre: 'Endodoncia',
-  duracion_minutos: 45,
+  duracionMinutos: 45,
   activo: true,
   tipo: 'PROCEDIMIENTO',
 };
@@ -81,57 +87,57 @@ const citaCompleta = {
   especialista: { id: 'especialista-1', nombreCompleto: 'Dra. Camila Morales' },
 };
 
-function respuestasCrearCita(tipo = 'PROCEDIMIENTO', duracion = 45) {
+function consulta(...rows: Record<string, unknown>[]): RespuestaConsulta {
+  return { rows, rowCount: rows.length };
+}
+
+function respuestasCrearCita(tipo = 'PROCEDIMIENTO', duracionMinutos = 45) {
   return [
     consulta(especialistaDemo),
-    consulta({ ...servicioDemo, tipo, duracion_minutos: duracion }),
+    consulta({ ...servicioDemo, tipo, duracionMinutos }),
     consulta(),
     consulta(citaInsertada),
   ];
 }
 
-function consulta(...rows: Record<string, unknown>[]): RespuestaConsulta {
-  return { rows, rowCount: rows.length };
-}
-
-describe('CitasService con inventario', () => {
+describe('Casos de uso de Citas (DDD + Inventario)', () => {
   it('valida fechas y lista citas dentro del contexto del consultorio', async () => {
-    const servicio = crearServicio([consulta({ id: 'cita-1' })]);
+    const casos = crearCasosDeUso([consulta({ id: 'cita-1' })]);
     await expect(
-      servicio.service.listarPorFecha('consultorio-1', '2026-13-40'),
-    ).rejects.toBeInstanceOf(BadRequestException);
+      casos.listar.execute('consultorio-1', '2026-13-40'),
+    ).rejects.toBeInstanceOf(FechaAgendaInvalidaError);
 
-    const correcto = crearServicio([consulta({ id: 'cita-1' })]);
+    const correcto = crearCasosDeUso([consulta({ id: 'cita-1' })]);
     await expect(
-      correcto.service.listarPorFecha('consultorio-1', '2026-12-01'),
+      correcto.listar.execute('consultorio-1', '2026-12-01'),
     ).resolves.toEqual([{ id: 'cita-1' }]);
   });
 
   it('reserva stock en la misma transacción al crear una cita PROCEDIMIENTO', async () => {
-    const servicio = crearServicio(respuestasCrearCita());
+    const casos = crearCasosDeUso(respuestasCrearCita());
 
     await expect(
-      servicio.service.crearCita('consultorio-1', 'usuario-1', dtoCita),
+      casos.reservar.execute('consultorio-1', 'usuario-1', dtoCita),
     ).resolves.toEqual(citaCompleta);
-    expect(servicio.stock.reservar).toHaveBeenCalledWith(
+    expect(casos.stock.reservar).toHaveBeenCalledWith(
       expect.anything(),
       'consultorio-1',
       'cita-1',
       'servicio-1',
     );
-    expect(servicio.query.mock.calls[1][0]).toContain('FOR SHARE');
+    expect(casos.query.mock.calls[1][0]).toContain('FOR SHARE');
   });
 
   it('no consulta stock al crear una cita de VALORACION', async () => {
-    const servicio = crearServicio(respuestasCrearCita('VALORACION', 30));
-    await servicio.service.crearCita('consultorio-1', 'usuario-1', dtoCita);
-    expect(servicio.stock.reservar).not.toHaveBeenCalled();
+    const casos = crearCasosDeUso(respuestasCrearCita('VALORACION', 30));
+    await casos.reservar.execute('consultorio-1', 'usuario-1', dtoCita);
+    expect(casos.stock.reservar).not.toHaveBeenCalled();
   });
 
   it('devuelve servicio y especialista completos en la respuesta de creación', async () => {
-    const servicio = crearServicio(respuestasCrearCita('VALORACION', 30));
+    const casos = crearCasosDeUso(respuestasCrearCita('VALORACION', 30));
     await expect(
-      servicio.service.crearCita('consultorio-1', 'usuario-1', dtoCita),
+      casos.reservar.execute('consultorio-1', 'usuario-1', dtoCita),
     ).resolves.toMatchObject({
       servicio: { id: 'servicio-1', nombre: 'Endodoncia', tipo: 'VALORACION' },
       especialista: { id: 'especialista-1', nombreCompleto: 'Dra. Camila Morales' },
@@ -144,17 +150,17 @@ describe('CitasService con inventario', () => {
     ['una hora de madrugada', '2099-05-05T03:00:00-05:00', 'OUTSIDE_BUSINESS_HOURS'],
     ['una hora fuera del horario del especialista', '2099-05-05T17:00:00-05:00', 'OUTSIDE_SPECIALIST_HOURS'],
   ])('rechaza reservar %s', async (_caso, fechaInicio, codigo) => {
-    const servicio = crearServicio(respuestasCrearCita());
-    const error = await servicio.service
-      .crearCita('consultorio-1', 'usuario-1', { ...dtoCita, fechaInicio } as CreateCitaDto)
+    const casos = crearCasosDeUso(respuestasCrearCita());
+    const error = await casos.reservar
+      .execute('consultorio-1', 'usuario-1', { ...dtoCita, fechaInicio })
       .catch((value: unknown) => value);
 
-    expect(error).toBeInstanceOf(BadRequestException);
-    expect((error as BadRequestException).getResponse()).toMatchObject({ code: codigo });
-    expect(servicio.query).toHaveBeenCalledTimes(2);
+    expect(error).toBeInstanceOf(ApplicationError);
+    expect(error).toMatchObject({ statusCode: 400, code: codigo });
+    expect(casos.query).toHaveBeenCalledTimes(2);
   });
 
-  it('devuelve 409 y revierte la cita si no hay stock suficiente', async () => {
+  it('propaga StockInsuficienteError y revierte la transacción si no hay stock suficiente', async () => {
     const faltante = {
       insumoId: 'insumo-1',
       nombre: 'Anestesia',
@@ -166,21 +172,15 @@ describe('CitasService con inventario', () => {
       completar: vi.fn(),
       liberar: vi.fn(),
     };
-    const servicio = crearServicio(respuestasCrearCita(), stock);
+    const casos = crearCasosDeUso(respuestasCrearCita(), stock);
 
-    const error = await servicio.service
-      .crearCita('consultorio-1', 'usuario-1', dtoCita)
-      .catch((value: unknown) => value);
-    expect(error).toBeInstanceOf(ConflictException);
-    expect((error as ConflictException).getStatus()).toBe(409);
-    expect((error as ConflictException).getResponse()).toMatchObject({
-      code: 'STOCK_INSUFICIENTE',
-      faltantes: [faltante],
-    });
+    await expect(
+      casos.reservar.execute('consultorio-1', 'usuario-1', dtoCita),
+    ).rejects.toBeInstanceOf(StockInsuficienteError);
   });
 
   it('consume unidades al completar una cita reservada de procedimiento', async () => {
-    const servicio = crearServicio([
+    const casos = crearCasosDeUso([
       consulta({
         id: 'cita-1',
         codigo: 'CITA-001',
@@ -190,10 +190,10 @@ describe('CitasService con inventario', () => {
       }),
       consulta({ id: 'cita-1', estado: 'COMPLETADA' }),
     ]);
-    await servicio.service.actualizarEstado('consultorio-1', 'cita-1', {
+    await casos.cambiarEstado.execute('consultorio-1', 'cita-1', {
       estado: 'COMPLETADA',
-    } as UpdateEstadoCitaDto);
-    expect(servicio.stock.completar).toHaveBeenCalledWith(
+    });
+    expect(casos.stock.completar).toHaveBeenCalledWith(
       expect.anything(),
       'consultorio-1',
       'cita-1',
@@ -201,7 +201,7 @@ describe('CitasService con inventario', () => {
   });
 
   it('libera stock al cancelar y no duplica la reserva al repetir RESERVADA', async () => {
-    const cancelacion = crearServicio([
+    const cancelacion = crearCasosDeUso([
       consulta({
         id: 'cita-1',
         codigo: 'CITA-001',
@@ -211,12 +211,12 @@ describe('CitasService con inventario', () => {
       }),
       consulta({ id: 'cita-1', estado: 'CANCELADA' }),
     ]);
-    await cancelacion.service.actualizarEstado('consultorio-1', 'cita-1', {
+    await cancelacion.cambiarEstado.execute('consultorio-1', 'cita-1', {
       estado: 'CANCELADA',
-    } as UpdateEstadoCitaDto);
+    });
     expect(cancelacion.stock.liberar).toHaveBeenCalledOnce();
 
-    const reserva = crearServicio([
+    const reserva = crearCasosDeUso([
       consulta({
         id: 'cita-1',
         codigo: 'CITA-001',
@@ -226,14 +226,14 @@ describe('CitasService con inventario', () => {
       }),
       consulta({ id: 'cita-1', estado: 'RESERVADA' }),
     ]);
-    await reserva.service.actualizarEstado('consultorio-1', 'cita-1', {
+    await reserva.cambiarEstado.execute('consultorio-1', 'cita-1', {
       estado: 'RESERVADA',
-    } as UpdateEstadoCitaDto);
+    });
     expect(reserva.stock.reservar).toHaveBeenCalledOnce();
   });
 
   it('rechaza completar procedimientos no reservados y cambios desde estados terminales', async () => {
-    const sinReserva = crearServicio([
+    const sinReserva = crearCasosDeUso([
       consulta({
         id: 'cita-1',
         codigo: 'CITA-001',
@@ -243,12 +243,12 @@ describe('CitasService con inventario', () => {
       }),
     ]);
     await expect(
-      sinReserva.service.actualizarEstado('consultorio-1', 'cita-1', {
+      sinReserva.cambiarEstado.execute('consultorio-1', 'cita-1', {
         estado: 'COMPLETADA',
-      } as UpdateEstadoCitaDto),
-    ).rejects.toMatchObject({ status: 409 });
+      }),
+    ).rejects.toMatchObject({ statusCode: 409, code: 'PROCEDIMIENTO_NO_RESERVADO' });
 
-    const terminal = crearServicio([
+    const terminal = crearCasosDeUso([
       consulta({
         id: 'cita-1',
         codigo: 'CITA-001',
@@ -258,9 +258,9 @@ describe('CitasService con inventario', () => {
       }),
     ]);
     await expect(
-      terminal.service.actualizarEstado('consultorio-1', 'cita-1', {
+      terminal.cambiarEstado.execute('consultorio-1', 'cita-1', {
         estado: 'RESERVADA',
-      } as UpdateEstadoCitaDto),
-    ).rejects.toMatchObject({ status: 409 });
+      }),
+    ).rejects.toBeInstanceOf(TransicionEstadoInvalidaError);
   });
 });
