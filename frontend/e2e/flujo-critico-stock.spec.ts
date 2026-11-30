@@ -36,6 +36,9 @@ async function disponibleReal(page: Page): Promise<number> {
   return Number(await celda.innerText());
 }
 
+// Título de la tarjeta que aparece solo cuando la reserva se guardó (ACM-9). En un único lugar a propósito.
+const comprobante = (page: Page) => page.getByText('Comprobante de cita', { exact: true });
+
 // Recorre el flujo guiado de 3 pasos de /agendar (ACM-8).
 async function reservar(page: Page, paciente: string, especialista: number, franja: number) {
   await page.goto('/agendar');
@@ -72,7 +75,7 @@ test('Bloqueo Preventivo: última unidad, segundo intento bloqueado y liberació
 
   await test.step('2. Reserva con la última unidad → 201 y stock comprometido', async () => {
     await reservar(page, paciente1, 0, 0);
-    await expect(page.getByText('Solicitud de cita confirmada')).toBeVisible();
+    await expect(comprobante(page)).toBeVisible();
     expect(await disponibleReal(page)).toBe(0);
     await expect(page.getByRole('row').filter({ hasText: INSUMO })).toContainText('Reposición requerida');
   });
@@ -81,7 +84,7 @@ test('Bloqueo Preventivo: última unidad, segundo intento bloqueado y liberació
     // Otro especialista/franja para que el 409 sea por STOCK y no por solapamiento de horario.
     await reservar(page, paciente2, 1, 1);
     await expect(page.getByRole('alert')).toBeVisible();
-    await expect(page.getByText('Solicitud de cita confirmada')).toHaveCount(0);
+    await expect(comprobante(page)).toHaveCount(0);
     expect(await disponibleReal(page)).toBe(0);
   });
 
