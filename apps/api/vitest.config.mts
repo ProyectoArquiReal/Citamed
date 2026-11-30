@@ -11,7 +11,7 @@ export default defineConfig({
       include: [
         'src/app.module.ts',
         'src/modules/inventario/**/*.ts',
-        'src/modules/citas/citas.service.ts',
+        'src/modules/citas/application/use-cases/**/*.ts',
       ],
       reporter: [['lcov', { projectRoot: '../../' }], 'text'],
       thresholds: { lines: 80 },

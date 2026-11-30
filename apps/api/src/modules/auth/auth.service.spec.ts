@@ -1,63 +1,68 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DatabaseService } from '../../shared/database/database.service';
-import { AuthService } from './auth.service';
+import { IniciarSesionUseCase } from './application/use-cases/iniciar-sesion.use-case';
+import { Usuario } from './domain/entities/usuario';
+import { CorreoElectronico } from './domain/value-objects/correo-electronico';
+import { RolUsuario } from './domain/value-objects/rol-usuario';
+import { AccesoController } from './infrastructure/http/acceso.controller';
 
-function crearServicio(mfaHabilitado: boolean) {
-  const usuario = {
-    id: 'usuario-1',
-    consultorio_id: 'consultorio-1',
-    email: 'bodega@sonrisaintegral.ec',
-    password_hash: 'hash',
-    nombre_completo: 'Andrés Mendoza',
-    rol: 'ADMIN_BODEGA',
-    activo: true,
-    mfa_habilitado: mfaHabilitado,
+function crearFlujoAcceso(mfaHabilitado: boolean) {
+  const usuario = new Usuario(
+    'usuario-1',
+    'consultorio-1',
+    CorreoElectronico.from('bodega@sonrisaintegral.ec'),
+    'hash',
+    'Andrés Mendoza',
+    RolUsuario.desdePersistencia('ADMIN_BODEGA'),
+    mfaHabilitado,
+  );
+  const usuarioRepository = {
+    buscarUsuariosActivosPorCorreo: vi.fn().mockResolvedValue([usuario]),
+    registrarAccesoSiConsultorioActivo: vi.fn().mockResolvedValue(true),
   };
-  const authClient = {
-    query: vi.fn().mockResolvedValue({ rows: [usuario], rowCount: 1 }),
+  const verificadorContrasena = {
+    verificar: vi.fn().mockResolvedValue(true),
   };
-  const appClient = {
-    query: vi.fn(async (sql: string) =>
-      sql.startsWith('SELECT activo')
-        ? { rows: [{ activo: true }], rowCount: 1 }
-        : { rows: [], rowCount: 1 },
-    ),
+  const emisorToken = {
+    emitir: vi.fn().mockResolvedValue('access-token'),
   };
-  const db = {
-    withAuthClient: vi.fn(async (execute: (client: typeof authClient) => unknown) =>
-      execute(authClient),
-    ),
-    withTenantTx: vi.fn(async (_tenant: string, execute: (client: typeof appClient) => unknown) =>
-      execute(appClient),
-    ),
-  };
-  const jwt = { signAsync: vi.fn().mockResolvedValue('access-token') };
-  const service = new AuthService(db as unknown as DatabaseService, jwt as never);
-  vi.spyOn(
-    service as unknown as { passwordMatches: (hash: string, password: string) => Promise<boolean> },
-    'passwordMatches',
-  ).mockResolvedValue(true);
-  return { service, db, jwt };
+  const useCase = new IniciarSesionUseCase(
+    usuarioRepository,
+    verificadorContrasena,
+    emisorToken,
+  );
+  const controller = new AccesoController(useCase);
+  return { useCase, controller, usuarioRepository, emisorToken };
 }
 
-describe('AuthService', () => {
+describe('IniciarSesionUseCase y AccesoController', () => {
   it('rechaza cuentas con MFA habilitado mientras el flujo MFA no esté implementado', async () => {
-    const { service, db, jwt } = crearServicio(true);
+    const { useCase, usuarioRepository, emisorToken } = crearFlujoAcceso(true);
 
-    await expect(service.login('bodega@sonrisaintegral.ec', 'password')).rejects.toMatchObject({
-      response: { code: 'MFA_REQUIRED' },
+    await expect(
+      useCase.execute({
+        correoElectronico: 'bodega@sonrisaintegral.ec',
+        contrasena: 'password',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 401,
+      code: 'MFA_REQUIRED',
     });
-    expect(db.withTenantTx).not.toHaveBeenCalled();
-    expect(jwt.signAsync).not.toHaveBeenCalled();
+    expect(usuarioRepository.registrarAccesoSiConsultorioActivo).not.toHaveBeenCalled();
+    expect(emisorToken.emitir).not.toHaveBeenCalled();
   });
 
-  it('permite ingresar al usuario de Bodega demo cuando su MFA está deshabilitado', async () => {
-    const { service, jwt } = crearServicio(false);
+  it('permite ingresar al usuario de Bodega demo cuando su MFA está deshabilitado y mantiene contrato user', async () => {
+    const { controller, emisorToken } = crearFlujoAcceso(false);
 
-    await expect(service.login('bodega@sonrisaintegral.ec', 'password')).resolves.toMatchObject({
+    await expect(
+      controller.iniciarSesionUsuario({
+        email: 'bodega@sonrisaintegral.ec',
+        password: 'password',
+      }),
+    ).resolves.toMatchObject({
       accessToken: 'access-token',
       user: { rol: 'ADMIN_BODEGA' },
     });
-    expect(jwt.signAsync).toHaveBeenCalledOnce();
+    expect(emisorToken.emitir).toHaveBeenCalledOnce();
   });
 });
