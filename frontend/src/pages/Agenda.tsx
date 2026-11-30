@@ -4,7 +4,7 @@ import { cambiarEstadoCita, listarCitasPorFecha, mensajeDeError, USANDO_MOCKS } 
 import { ESTADOS } from "../constants/estados";
 import { fechaLarga, horaLocal, hoy } from "../utils/fechas";
 import Aviso, { type TipoAviso } from "../components/atoms/Aviso";
-import Esqueleto from "../components/atoms/Esqueleto";
+import Esqueleto from "../components/molecules/Esqueleto";
 import SelectorFecha from "../components/molecules/SelectorFecha";
 import ResumenDia from "../components/molecules/ResumenDia";
 import PanelMensaje from "../components/molecules/PanelMensaje";

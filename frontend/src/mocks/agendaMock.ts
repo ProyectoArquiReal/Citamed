@@ -38,11 +38,13 @@ export const ESPECIALISTAS_MOCK: Especialista[] = [
     id: 'esp-001',
     nombreCompleto: 'Dr. Carlos Mendoza',
     especialidad: 'Odontología General',
+    horarioLaboral: { dias: [1, 2, 3, 4, 5], inicio: '08:30', fin: '17:30' },
   },
   {
     id: 'esp-002',
     nombreCompleto: 'Dra. Valeria Paredes',
     especialidad: 'Rehabilitación Oral',
+    horarioLaboral: { dias: [1, 2, 3, 4, 5, 6], inicio: '09:00', fin: '18:30' },
   },
 ];
 

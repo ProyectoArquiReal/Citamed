@@ -2,22 +2,17 @@ import { useEffect, useState } from 'react';
 import {
   ConflictoAgendaError,
   crearCita,
-  listarEspecialistas,
   listarCitasPorFecha,
+  listarEspecialistas,
   listarServicios,
+  USANDO_MOCKS,
 } from '../../services/citasService';
-import {
-  ESPECIALISTAS_MOCK,
-  FRANJAS_HORARIAS_MOCK,
-  SERVICIOS_MOCK,
-} from '../../mocks/agendaMock';
-import TarjetaComprobanteCita, {
-  DIRECCION_CONSULTORIO_MOCK,
-} from './TarjetaComprobanteCita';
+import { listarInsumos, obtenerReceta } from '../../services/inventarioService';
+import { FRANJAS_HORARIAS_MOCK } from '../../mocks/agendaMock';
+import { DIRECCION_CONSULTORIO_MOCK } from '../../mocks/comprobanteCita';
 import type {
   CitaResumen,
   Especialista,
-  EstadoCita,
   Servicio,
 } from '../../types/agenda';
 import {
@@ -25,48 +20,129 @@ import {
   formatearFechaCorta,
   obtenerFechasProximosDias,
 } from '../../utils/fechas';
+import {
+  evaluarDisponibilidadReceta,
+  type EstadoDisponibilidadReceta,
+} from '../../utils/stock';
+import TarjetaComprobanteCita from './TarjetaComprobanteCita';
 
 type PasoFlujo = 1 | 2 | 3;
+type EstadoStockServicio =
+  | 'SIN_INSUMOS'
+  | 'VERIFICANDO'
+  | EstadoDisponibilidadReceta;
 
-const ESTADOS_CITA_ACTIVOS: EstadoCita[] = [
+type ResultadoCitasDia = {
+  fecha: string;
+  revision: number;
+  citas: CitaResumen[];
+  error?: string;
+};
+
+const ETIQUETAS_STOCK: Record<EstadoStockServicio, string> = {
+  SIN_INSUMOS: 'Sin insumos',
+  VERIFICANDO: 'Verificando stock...',
+  DISPONIBLE: 'Stock disponible',
+  INSUFICIENTE: 'Stock insuficiente',
+  NO_VERIFICADO: 'Stock no verificado',
+};
+
+const CLASES_STOCK: Record<EstadoStockServicio, string> = {
+  SIN_INSUMOS: 'text-slate-400',
+  VERIFICANDO: 'text-slate-400',
+  DISPONIBLE: 'font-medium text-emerald-700',
+  INSUFICIENTE: 'font-medium text-red-700',
+  NO_VERIFICADO: 'font-medium text-amber-700',
+};
+
+const INTERVALO_FRANJA_MINUTOS = 30;
+const ESTADOS_QUE_BLOQUEAN_HORARIO = new Set([
   'PENDIENTE_CONFIRMACION',
   'RESERVADA',
   'EN_ATENCION',
-];
+]);
 
-type ResultadoDisponibilidad =
-  | { clave: string; citas: CitaResumen[] }
-  | { clave: string; error: string };
+function minutosDesdeMedianoche(hora: string): number {
+  const [horas, minutos] = hora.split(':').map(Number);
+  return horas * 60 + minutos;
+}
 
-function seCruzaConCitaActiva(
+function formatearHora(minutos: number): string {
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  return `${String(horas).padStart(2, '0')}:${String(resto).padStart(2, '0')}`;
+}
+
+function obtenerFranjasCandidatas(
+  especialista: Especialista,
   fecha: string,
-  hora: string,
   duracionMinutos: number,
-  especialistaId: string,
-  cita: CitaResumen,
-): boolean {
-  if (
-    cita.especialista.id !== especialistaId ||
-    !ESTADOS_CITA_ACTIVOS.includes(cita.estado)
-  ) {
-    return false;
+): string[] {
+  const horario = especialista.horarioLaboral;
+  if (!horario) return [];
+
+  const [anio, mes, dia] = fecha.split('-').map(Number);
+  if (![anio, mes, dia].every(Number.isFinite)) return [];
+  const diaSemana = new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay();
+  if (!horario.dias.includes(diaSemana)) return [];
+
+  const inicio = minutosDesdeMedianoche(horario.inicio);
+  const fin = minutosDesdeMedianoche(horario.fin);
+  if (!Number.isFinite(inicio) || !Number.isFinite(fin) || fin <= inicio) return [];
+
+  if (USANDO_MOCKS) {
+    return FRANJAS_HORARIAS_MOCK.filter((hora) => {
+      const inicioFranja = minutosDesdeMedianoche(hora);
+      return inicioFranja >= inicio && inicioFranja + duracionMinutos <= fin;
+    });
   }
 
-  const inicioNuevo = new Date(construirFechaInicioIso(fecha, hora)).getTime();
-  const finNuevo = inicioNuevo + duracionMinutos * 60_000;
-  const inicioExistente = new Date(cita.fechaInicio).getTime();
-  const finExistente = new Date(cita.fechaFin).getTime();
-  return inicioNuevo < finExistente && finNuevo > inicioExistente;
+  const franjas: string[] = [];
+  for (
+    let inicioFranja = inicio;
+    inicioFranja + duracionMinutos <= fin;
+    inicioFranja += INTERVALO_FRANJA_MINUTOS
+  ) {
+    franjas.push(formatearHora(inicioFranja));
+  }
+  return franjas;
+}
+
+function estaFranjaOcupada(
+  hora: string,
+  fecha: string,
+  duracionMinutos: number,
+  especialistaId: string,
+  citas: CitaResumen[],
+): boolean {
+  const inicioPropuesto = Date.parse(construirFechaInicioIso(fecha, hora));
+  const finPropuesto = inicioPropuesto + duracionMinutos * 60_000;
+
+  return citas.some((cita) => {
+    if (
+      !ESTADOS_QUE_BLOQUEAN_HORARIO.has(cita.estado) ||
+      cita.especialista.id !== especialistaId
+    ) {
+      return false;
+    }
+
+    return (
+      inicioPropuesto < Date.parse(cita.fechaFin) &&
+      Date.parse(cita.fechaInicio) < finPropuesto
+    );
+  });
 }
 
 export default function FlujoAgendar() {
   const [pasoActual, setPasoActual] = useState<PasoFlujo>(1);
 
-  // Catálogos (consumidos desde API con fallback a mocks mientras se integra el backend).
-  const [servicios, setServicios] = useState<Servicio[]>(SERVICIOS_MOCK);
-  const [especialistas, setEspecialistas] = useState<Especialista[]>(ESPECIALISTAS_MOCK);
+  // El servicio elige API o mocks exclusivamente con VITE_USE_MOCKS.
+  const [servicios, setServicios] = useState<Servicio[]>([]);
+  const [especialistas, setEspecialistas] = useState<Especialista[]>([]);
   const [cargandoCatalogos, setCargandoCatalogos] = useState(true);
-  const [usandoMocks, setUsandoMocks] = useState(false);
+  const [stockPorServicio, setStockPorServicio] = useState<
+    Record<string, EstadoStockServicio>
+  >({});
 
   // Estado seleccionado en los 3 pasos.
   const [servicioSeleccionado, setServicioSeleccionado] = useState<Servicio | null>(null);
@@ -75,13 +151,10 @@ export default function FlujoAgendar() {
   const fechasDisponibles = obtenerFechasProximosDias(5);
   const [fechaSeleccionada, setFechaSeleccionada] = useState<string>(fechasDisponibles[0] ?? '');
   const [franjaSeleccionada, setFranjaSeleccionada] = useState<string>('');
-  const [resultadoDisponibilidad, setResultadoDisponibilidad] = useState<ResultadoDisponibilidad | null>(null);
-  const especialistaIdSeleccionado = especialistaSeleccionado?.id;
-  const claveDisponibilidad = especialistaIdSeleccionado && fechaSeleccionada
-    ? `${especialistaIdSeleccionado}:${fechaSeleccionada}`
-    : null;
+  const [revisionConsulta, setRevisionConsulta] = useState(0);
+  const [resultadoCitasDia, setResultadoCitasDia] = useState<ResultadoCitasDia | null>(null);
 
-  // Datos del paciente (Paso 3).
+  // Datos del paciente (Paso 2).
   const [pacienteNombre, setPacienteNombre] = useState('');
   const [pacienteTelefono, setPacienteTelefono] = useState('');
   const [pacienteDocumento, setPacienteDocumento] = useState('');
@@ -94,6 +167,47 @@ export default function FlujoAgendar() {
   useEffect(() => {
     let activo = true;
 
+    async function cargarDisponibilidadStock(dataServicios: Servicio[]) {
+      const procedimientos = dataServicios.filter(
+        (servicio) => servicio.tipo === 'PROCEDIMIENTO',
+      );
+      const estadosIniciales: Record<string, EstadoStockServicio> = {};
+
+      dataServicios.forEach((servicio) => {
+        estadosIniciales[servicio.id] =
+          servicio.tipo === 'VALORACION' ? 'SIN_INSUMOS' : 'VERIFICANDO';
+      });
+      setStockPorServicio(estadosIniciales);
+
+      if (procedimientos.length === 0) return;
+
+      try {
+        const insumos = await listarInsumos();
+        const recetas = await Promise.all(
+          procedimientos.map((servicio) => obtenerReceta(servicio.id)),
+        );
+
+        if (!activo) return;
+
+        const estadosActualizados = { ...estadosIniciales };
+        procedimientos.forEach((servicio, indice) => {
+          estadosActualizados[servicio.id] = evaluarDisponibilidadReceta(
+            recetas[indice],
+            insumos,
+          );
+        });
+        setStockPorServicio(estadosActualizados);
+      } catch {
+        if (!activo) return;
+
+        const estadosActualizados = { ...estadosIniciales };
+        procedimientos.forEach((servicio) => {
+          estadosActualizados[servicio.id] = 'NO_VERIFICADO';
+        });
+        setStockPorServicio(estadosActualizados);
+      }
+    }
+
     async function cargarCatalogos() {
       setCargandoCatalogos(true);
       try {
@@ -103,21 +217,21 @@ export default function FlujoAgendar() {
         ]);
 
         if (!activo) return;
-        if (dataServicios.length > 0) setServicios(dataServicios);
-        if (dataEspecialistas.length > 0) setEspecialistas(dataEspecialistas);
-        setUsandoMocks(false);
+        setServicios(dataServicios);
+        setEspecialistas(dataEspecialistas);
+        await cargarDisponibilidadStock(dataServicios);
       } catch {
-        // Si el backend aún no está disponible, se mantiene el contrato mock para avanzar con el flujo.
         if (!activo) return;
-        setServicios(SERVICIOS_MOCK);
-        setEspecialistas(ESPECIALISTAS_MOCK);
-        setUsandoMocks(true);
+        setServicios([]);
+        setEspecialistas([]);
+        setStockPorServicio({});
+        setErrorMensaje('No se pudieron cargar los servicios y especialistas. Verifica la conexión con el servidor.');
       } finally {
         if (activo) setCargandoCatalogos(false);
       }
     }
 
-    void cargarCatalogos();
+    cargarCatalogos();
 
     return () => {
       activo = false;
@@ -125,82 +239,100 @@ export default function FlujoAgendar() {
   }, []);
 
   useEffect(() => {
-    if (!claveDisponibilidad || !fechaSeleccionada) return;
+    if (pasoActual !== 3 || !fechaSeleccionada) return;
 
     let activo = true;
-
-    void listarCitasPorFecha(fechaSeleccionada)
+    listarCitasPorFecha(fechaSeleccionada)
       .then((citas) => {
-        if (activo) {
-          setResultadoDisponibilidad({ clave: claveDisponibilidad, citas });
-        }
+        if (!activo) return;
+        setResultadoCitasDia({ fecha: fechaSeleccionada, revision: revisionConsulta, citas });
       })
       .catch(() => {
-        if (activo) {
-          setResultadoDisponibilidad({
-            clave: claveDisponibilidad,
-            error: 'No se pudo consultar la disponibilidad. Intenta de nuevo antes de continuar.',
-          });
-        }
+        if (!activo) return;
+        setResultadoCitasDia({
+          fecha: fechaSeleccionada,
+          revision: revisionConsulta,
+          citas: [],
+          error: 'No se pudo consultar la agenda de esta fecha. Intenta de nuevo antes de elegir un horario.',
+        });
       });
 
     return () => {
       activo = false;
     };
-  }, [fechaSeleccionada, claveDisponibilidad]);
+  }, [pasoActual, fechaSeleccionada, revisionConsulta]);
 
-  const puedeAvanzarPaso1 = Boolean(servicioSeleccionado);
-  const disponibilidadActual =
-    claveDisponibilidad && resultadoDisponibilidad?.clave === claveDisponibilidad
-      ? resultadoDisponibilidad
+  const resultadoCitasActual =
+    resultadoCitasDia?.fecha === fechaSeleccionada &&
+    resultadoCitasDia.revision === revisionConsulta
+      ? resultadoCitasDia
       : null;
-  const citasDelDia = disponibilidadActual && 'citas' in disponibilidadActual
-    ? disponibilidadActual.citas
-    : [];
-  const errorDisponibilidad = disponibilidadActual && 'error' in disponibilidadActual
-    ? disponibilidadActual.error
+  const citasDelDia = resultadoCitasActual?.citas ?? [];
+  const cargandoCitasDelDia = pasoActual === 3 && !resultadoCitasActual;
+  const citasDelDiaCargadas = Boolean(resultadoCitasActual && !resultadoCitasActual.error);
+  const errorDisponibilidad = resultadoCitasActual?.error ?? null;
+
+  const estadoStockSeleccionado = servicioSeleccionado
+    ? stockPorServicio[servicioSeleccionado.id] ??
+      (servicioSeleccionado.tipo === 'VALORACION' ? 'SIN_INSUMOS' : 'VERIFICANDO')
     : null;
-  const cargandoDisponibilidad = Boolean(claveDisponibilidad && !disponibilidadActual);
-  const disponibilidadConsultadaPara =
-    disponibilidadActual && 'citas' in disponibilidadActual ? disponibilidadActual.clave : null;
-  const horariosOcupados = new Set(
-    FRANJAS_HORARIAS_MOCK.filter((hora) =>
-      especialistaSeleccionado && servicioSeleccionado
-        ? citasDelDia.some((cita) =>
-            seCruzaConCitaActiva(
-              fechaSeleccionada,
-              hora,
-              servicioSeleccionado.duracionMinutos,
-              especialistaSeleccionado.id,
-              cita,
-            ),
-          )
-        : false,
-    ),
-  );
-  const puedeAvanzarPaso2 = Boolean(
-    especialistaSeleccionado &&
+  const puedeAvanzarServicio =
+    Boolean(servicioSeleccionado) &&
+    estadoStockSeleccionado !== 'INSUFICIENTE' &&
+    estadoStockSeleccionado !== 'VERIFICANDO';
+  const puedeEnviarDatosPaciente =
+    pacienteNombre.trim().length >= 2 && pacienteTelefono.trim().length >= 7;
+  const puedeAvanzarPaciente = puedeAvanzarServicio && puedeEnviarDatosPaciente;
+  const franjasCandidatas =
+    servicioSeleccionado && especialistaSeleccionado
+      ? obtenerFranjasCandidatas(
+          especialistaSeleccionado,
+          fechaSeleccionada,
+          servicioSeleccionado.duracionMinutos,
+        )
+      : [];
+  const puedeConfirmarCita = Boolean(
+    puedeAvanzarPaciente &&
+      especialistaSeleccionado &&
       fechaSeleccionada &&
       franjaSeleccionada &&
-      !horariosOcupados.has(franjaSeleccionada) &&
-      disponibilidadConsultadaPara === claveDisponibilidad &&
-      !cargandoDisponibilidad &&
-      !errorDisponibilidad,
+      !cargandoCitasDelDia &&
+      citasDelDiaCargadas &&
+      !errorDisponibilidad &&
+      franjasCandidatas.includes(franjaSeleccionada) &&
+      !estaFranjaOcupada(
+        franjaSeleccionada,
+        fechaSeleccionada,
+        servicioSeleccionado?.duracionMinutos ?? 0,
+        especialistaSeleccionado?.id ?? '',
+        citasDelDia,
+      ),
   );
-  const puedeEnviarPaso3 =
-    pacienteNombre.trim().length >= 2 && pacienteTelefono.trim().length >= 7;
 
-  const manejarConfirmarCita = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const manejarConfirmarCita = async () => {
     setErrorMensaje(null);
 
-    if (!servicioSeleccionado || !especialistaSeleccionado || !fechaSeleccionada || !franjaSeleccionada) {
-      setErrorMensaje('Completa todos los pasos previos antes de confirmar la cita.');
+    if (
+      !servicioSeleccionado ||
+      !especialistaSeleccionado ||
+      !fechaSeleccionada ||
+      !franjaSeleccionada ||
+      !puedeEnviarDatosPaciente
+    ) {
+      setErrorMensaje('Completa los datos del paciente y selecciona un horario disponible.');
       return;
     }
 
-    if (!puedeEnviarPaso3) {
-      setErrorMensaje('Ingresa el nombre completo y un teléfono válido del paciente.');
+    if (stockPorServicio[servicioSeleccionado.id] === 'INSUFICIENTE') {
+      setErrorMensaje('No se puede agendar este procedimiento porque el stock disponible es insuficiente.');
+      return;
+    }
+
+    if (!puedeConfirmarCita) {
+      setFranjaSeleccionada('');
+      setErrorMensaje(
+        errorDisponibilidad ?? 'Ese horario ya no está disponible. Selecciona otra franja.',
+      );
       return;
     }
 
@@ -218,31 +350,10 @@ export default function FlujoAgendar() {
       const creada = await crearCita(payload);
       setCitaConfirmada(creada);
     } catch (error) {
-      // Si el backend devuelve 409 Conflict (solapamiento o stock insuficiente), se muestra al usuario.
+      // El 409 es la validación final ante concurrencia; una reserva rechazada nunca genera comprobante.
       if (error instanceof ConflictoAgendaError) {
         setErrorMensaje(error.message);
-      } else if (usandoMocks) {
-        // Simulación local cuando aún no está conectado el endpoint POST /citas.
-        const simulada: CitaResumen = {
-          id: crypto.randomUUID ? crypto.randomUUID() : `cita-${Date.now()}`,
-          codigo: 'CITA-SIM-01',
-          fechaInicio: payload.fechaInicio,
-          fechaFin: payload.fechaInicio,
-          pacienteNombre: payload.pacienteNombre,
-          pacienteTelefono: payload.pacienteTelefono,
-          pacienteDocumento: payload.pacienteDocumento ?? null,
-          estado: 'RESERVADA',
-          servicio: {
-            id: servicioSeleccionado.id,
-            nombre: servicioSeleccionado.nombre,
-            tipo: servicioSeleccionado.tipo,
-          },
-          especialista: {
-            id: especialistaSeleccionado.id,
-            nombreCompleto: especialistaSeleccionado.nombreCompleto,
-          },
-        };
-        setCitaConfirmada(simulada);
+        setFranjaSeleccionada('');
       } else {
         setErrorMensaje('No se pudo registrar la cita. Verifica la conexión con el servidor.');
       }
@@ -257,6 +368,8 @@ export default function FlujoAgendar() {
     setServicioSeleccionado(null);
     setEspecialistaSeleccionado(null);
     setFranjaSeleccionada('');
+    setResultadoCitasDia(null);
+    setRevisionConsulta(0);
     setPacienteNombre('');
     setPacienteTelefono('');
     setPacienteDocumento('');
@@ -287,10 +400,10 @@ export default function FlujoAgendar() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Agendar nueva cita</h1>
           <p className="text-sm text-slate-600">
-            Flujo guiado en 3 pasos: servicio, agenda y datos del paciente.
+            Flujo guiado en 3 pasos: servicio, datos del paciente y agenda disponible.
           </p>
         </div>
-        {usandoMocks && (
+        {USANDO_MOCKS && (
           <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800">
             Modo prueba (mocks de contrato)
           </span>
@@ -301,8 +414,8 @@ export default function FlujoAgendar() {
       <nav aria-label="Progreso del agendamiento" className="grid grid-cols-3 gap-2">
         {[
           { num: 1 as const, label: '1. Servicio' },
-          { num: 2 as const, label: '2. Fecha y especialista' },
-          { num: 3 as const, label: '3. Paciente' },
+          { num: 2 as const, label: '2. Paciente' },
+          { num: 3 as const, label: '3. Fecha y especialista' },
         ].map((step) => {
           const activo = pasoActual === step.num;
           const completado = pasoActual > step.num;
@@ -312,8 +425,11 @@ export default function FlujoAgendar() {
               type="button"
               onClick={() => {
                 if (step.num === 1) setPasoActual(1);
-                if (step.num === 2 && puedeAvanzarPaso1) setPasoActual(2);
-                if (step.num === 3 && puedeAvanzarPaso1 && puedeAvanzarPaso2) setPasoActual(3);
+                if (step.num === 2 && puedeAvanzarServicio) setPasoActual(2);
+                if (step.num === 3 && puedeAvanzarPaciente) {
+                  setRevisionConsulta((revision) => revision + 1);
+                  setPasoActual(3);
+                }
               }}
               className={`rounded-lg border px-3 py-2 text-left text-sm font-medium transition ${
                 activo
@@ -351,6 +467,9 @@ export default function FlujoAgendar() {
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               {servicios.map((srv) => {
                 const seleccionado = servicioSeleccionado?.id === srv.id;
+                const estadoStock =
+                  stockPorServicio[srv.id] ??
+                  (srv.tipo === 'VALORACION' ? 'SIN_INSUMOS' : 'VERIFICANDO');
                 return (
                   <button
                     key={srv.id}
@@ -385,9 +504,10 @@ export default function FlujoAgendar() {
                         <span className="font-semibold">${Number(srv.precioBase).toFixed(2)}</span>
                       </div>
                       <div
-                        className="min-h-[18px] text-[11px] text-slate-400"
+                        data-slot="stock-indicator-v02"
+                        className={`min-h-[18px] text-[11px] ${CLASES_STOCK[estadoStock]}`}
                       >
-                        {srv.requiereInsumos ? 'Requiere insumos' : 'Sin insumos'}
+                        {ETIQUETAS_STOCK[estadoStock]}
                       </div>
                     </div>
                   </button>
@@ -399,163 +519,22 @@ export default function FlujoAgendar() {
           <div className="flex justify-end pt-2">
             <button
               type="button"
-              disabled={!puedeAvanzarPaso1}
+              disabled={!puedeAvanzarServicio}
               onClick={() => setPasoActual(2)}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Continuar
+              Continuar con los datos del paciente
             </button>
           </div>
         </div>
       )}
 
-      {/* PASO 2: Selección de especialista, fecha y franja horaria */}
+      {/* PASO 2: Datos del paciente */}
       {pasoActual === 2 && (
         <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">
-            Paso 2: Elige especialista, fecha y franja horaria
+            Paso 2: Datos del paciente
           </h2>
-
-          <div>
-            <p className="block text-sm font-medium text-slate-700">Especialista</p>
-            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {especialistas.map((esp) => {
-                const seleccionado = especialistaSeleccionado?.id === esp.id;
-                return (
-                  <button
-                    key={esp.id}
-                    type="button"
-                    onClick={() => {
-                      setEspecialistaSeleccionado(esp);
-                      setFranjaSeleccionada('');
-                      setErrorMensaje(null);
-                    }}
-                    className={`rounded-lg border p-3 text-left transition ${
-                      seleccionado
-                        ? 'border-blue-600 bg-blue-50/60'
-                        : 'border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <p className="font-medium text-slate-900">{esp.nombreCompleto}</p>
-                    <p className="text-xs text-slate-600">{esp.especialidad}</p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <p className="block text-sm font-medium text-slate-700">Fecha</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {fechasDisponibles.map((fecha) => {
-                const activa = fechaSeleccionada === fecha;
-                return (
-                  <button
-                    key={fecha}
-                    type="button"
-                    onClick={() => {
-                      setFechaSeleccionada(fecha);
-                      setFranjaSeleccionada('');
-                      setErrorMensaje(null);
-                    }}
-                    className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
-                      activa
-                        ? 'border-blue-600 bg-blue-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {formatearFechaCorta(fecha)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <p className="block text-sm font-medium text-slate-700">
-              Franja horaria disponible
-            </p>
-            {cargandoDisponibilidad && (
-              <p role="status" className="mt-2 text-sm text-slate-500">
-                Consultando horarios disponibles...
-              </p>
-            )}
-            {errorDisponibilidad && (
-              <p role="alert" className="mt-2 text-sm text-red-700">
-                {errorDisponibilidad}
-              </p>
-            )}
-            <div className="mt-2 flex flex-wrap gap-2">
-              {FRANJAS_HORARIAS_MOCK.map((hora) => {
-                const activa = franjaSeleccionada === hora;
-                const ocupada = horariosOcupados.has(hora);
-                return (
-                  <button
-                    key={hora}
-                    type="button"
-                    disabled={
-                      !especialistaSeleccionado ||
-                      !servicioSeleccionado ||
-                      disponibilidadConsultadaPara !== claveDisponibilidad ||
-                      ocupada ||
-                      cargandoDisponibilidad ||
-                      Boolean(errorDisponibilidad)
-                    }
-                    onClick={() => setFranjaSeleccionada(hora)}
-                    aria-label={ocupada ? `${hora}, ocupado` : hora}
-                    className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
-                      ocupada
-                        ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
-                        : activa
-                          ? 'border-blue-600 bg-blue-600 text-white'
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {ocupada ? `${hora} · Ocupado` : hora}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between pt-2">
-            <button
-              type="button"
-              onClick={() => setPasoActual(1)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Volver al paso 1
-            </button>
-            <button
-              type="button"
-              disabled={!puedeAvanzarPaso2}
-              onClick={() => {
-                if (puedeAvanzarPaso2) setPasoActual(3);
-              }}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Continuar
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* PASO 3: Datos del paciente y confirmación */}
-      {pasoActual === 3 && (
-        <form
-          onSubmit={manejarConfirmarCita}
-          className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-        >
-          <h2 className="text-lg font-semibold text-slate-900">
-            Paso 3: Datos del paciente
-          </h2>
-
-          <div className="rounded-lg bg-slate-50 p-3.5 text-xs text-slate-700">
-            <strong>Resumen:</strong> {servicioSeleccionado?.nombre} con{' '}
-            <strong>{especialistaSeleccionado?.nombreCompleto}</strong> el{' '}
-            <strong>{formatearFechaCorta(fechaSeleccionada)}</strong> a las{' '}
-            <strong>{franjaSeleccionada}</strong>.
-          </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
@@ -609,20 +588,203 @@ export default function FlujoAgendar() {
           <div className="flex items-center justify-between pt-2">
             <button
               type="button"
+              onClick={() => setPasoActual(1)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Volver a servicios
+            </button>
+            <button
+              type="button"
+              disabled={!puedeAvanzarPaciente}
+              onClick={() => {
+                setRevisionConsulta((revision) => revision + 1);
+                setPasoActual(3);
+              }}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Elegir fecha y especialista
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* PASO 3: Fecha, especialista y confirmación */}
+      {pasoActual === 3 && (
+        <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-semibold text-slate-900">
+            Paso 3: Elige fecha y especialista
+          </h2>
+
+          <div className="rounded-lg bg-slate-50 p-3.5 text-xs text-slate-700">
+            <strong>Paciente:</strong> {pacienteNombre.trim()} · <strong>Servicio:</strong>{' '}
+            {servicioSeleccionado?.nombre}
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700">Fecha</label>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {fechasDisponibles.map((fecha) => {
+                const activa = fechaSeleccionada === fecha;
+                return (
+                  <button
+                    key={fecha}
+                    type="button"
+                    aria-pressed={activa}
+                    onClick={() => {
+                      if (fecha !== fechaSeleccionada) {
+                        setFechaSeleccionada(fecha);
+                        setFranjaSeleccionada('');
+                        setRevisionConsulta((revision) => revision + 1);
+                      }
+                    }}
+                    className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
+                      activa
+                        ? 'border-blue-600 bg-blue-600 text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {formatearFechaCorta(fecha)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700">Especialista</label>
+            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {especialistas.map((esp) => {
+                const seleccionado = especialistaSeleccionado?.id === esp.id;
+                return (
+                  <button
+                    key={esp.id}
+                    type="button"
+                    aria-pressed={seleccionado}
+                    onClick={() => {
+                      setEspecialistaSeleccionado(esp);
+                      setFranjaSeleccionada('');
+                    }}
+                    className={`rounded-lg border p-3 text-left transition ${
+                      seleccionado
+                        ? 'border-blue-600 bg-blue-50/60'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <p className="font-medium text-slate-900">{esp.nombreCompleto}</p>
+                    <p className="text-xs text-slate-600">{esp.especialidad}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700">
+              Horarios disponibles
+            </label>
+            {cargandoCitasDelDia && (
+              <p role="status" className="mt-2 text-sm text-slate-500">
+                Consultando la agenda...
+              </p>
+            )}
+            {errorDisponibilidad && (
+              <div role="alert" className="mt-2 flex flex-wrap items-center gap-3 text-sm text-red-700">
+                <span>{errorDisponibilidad}</span>
+                <button
+                  type="button"
+                  onClick={() => setRevisionConsulta((revision) => revision + 1)}
+                  className="font-semibold underline underline-offset-2"
+                >
+                  Reintentar consulta
+                </button>
+              </div>
+            )}
+            {!especialistaSeleccionado && (
+              <p className="mt-2 text-sm text-slate-500">
+                Selecciona un especialista para consultar sus horarios.
+              </p>
+            )}
+            {especialistaSeleccionado &&
+              citasDelDiaCargadas &&
+              !errorDisponibilidad &&
+              franjasCandidatas.length === 0 && (
+                <p className="mt-2 text-sm text-slate-500">
+                  Este especialista no atiende en la fecha seleccionada o no tiene un horario configurado.
+                </p>
+              )}
+            {especialistaSeleccionado &&
+              citasDelDiaCargadas &&
+              !errorDisponibilidad &&
+              franjasCandidatas.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {franjasCandidatas.map((hora) => {
+                    const activa = franjaSeleccionada === hora;
+                    const ocupada = estaFranjaOcupada(
+                      hora,
+                      fechaSeleccionada,
+                      servicioSeleccionado?.duracionMinutos ?? 0,
+                      especialistaSeleccionado.id,
+                      citasDelDia,
+                    );
+                    return (
+                      <button
+                        key={hora}
+                        type="button"
+                        aria-pressed={activa}
+                        aria-label={ocupada ? `${hora}, horario ocupado` : hora}
+                        disabled={ocupada || cargandoCitasDelDia}
+                        onClick={() => {
+                          setFranjaSeleccionada(hora);
+                          setErrorMensaje(null);
+                        }}
+                        className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
+                          ocupada
+                            ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 line-through'
+                            : activa
+                              ? 'border-blue-600 bg-blue-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                        title={ocupada ? 'Horario ocupado para este especialista' : undefined}
+                      >
+                        {hora}{ocupada ? ' · Ocupada' : ''}
+                      </button>
+                    );
+                  })}
+                  {franjasCandidatas.every((hora) =>
+                    estaFranjaOcupada(
+                      hora,
+                      fechaSeleccionada,
+                      servicioSeleccionado?.duracionMinutos ?? 0,
+                      especialistaSeleccionado.id,
+                      citasDelDia,
+                    ),
+                  ) && (
+                    <p role="status" className="w-full text-sm text-slate-500">
+                      No quedan horarios disponibles para esta fecha y especialista.
+                    </p>
+                  )}
+                </div>
+              )}
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <button
+              type="button"
               onClick={() => setPasoActual(2)}
               className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              Volver al paso 2
+              Volver a datos del paciente
             </button>
             <button
-              type="submit"
-              disabled={!puedeEnviarPaso3 || enviando}
+              type="button"
+              disabled={!puedeConfirmarCita || enviando}
+              onClick={manejarConfirmarCita}
               className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {enviando ? 'Registrando cita...' : 'Confirmar cita'}
             </button>
           </div>
-        </form>
+        </div>
       )}
     </section>
   );
