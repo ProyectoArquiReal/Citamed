@@ -86,7 +86,7 @@ services:
   #          y garantía de herramientas de healthcheck en la imagen.
   # ----------------------------------------------------------------------------
   minio:
-    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: citamed-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
