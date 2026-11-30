@@ -76,7 +76,7 @@ export default function FlujoAgendar() {
       }
     }
 
-    cargarCatalogos();
+    void cargarCatalogos();
 
     return () => {
       activo = false;
@@ -347,7 +347,7 @@ export default function FlujoAgendar() {
           </h2>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">Especialista</label>
+            <p className="block text-sm font-medium text-slate-700">Especialista</p>
             <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {especialistas.map((esp) => {
                 const seleccionado = especialistaSeleccionado?.id === esp.id;
@@ -371,7 +371,7 @@ export default function FlujoAgendar() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">Fecha</label>
+            <p className="block text-sm font-medium text-slate-700">Fecha</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {fechasDisponibles.map((fecha) => {
                 const activa = fechaSeleccionada === fecha;
@@ -394,9 +394,9 @@ export default function FlujoAgendar() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
+            <p className="block text-sm font-medium text-slate-700">
               Franja horaria disponible
-            </label>
+            </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {FRANJAS_HORARIAS_MOCK.map((hora) => {
                 const activa = franjaSeleccionada === hora;
