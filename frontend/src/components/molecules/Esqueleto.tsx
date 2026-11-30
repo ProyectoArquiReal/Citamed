@@ -1,5 +1,4 @@
-// Átomo: barras grises animadas mientras carga (skeleton). Evita el "salto" de la página
-// y le indica al usuario que se está consultando la API.
+// Molécula: combina barras de carga para reservar espacio mientras llega la respuesta de la API.
 export default function Esqueleto({ filas = 3 }: { filas?: number }) {
   return (
     <div className="space-y-3" aria-label="Cargando">

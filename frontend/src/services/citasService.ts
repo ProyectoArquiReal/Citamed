@@ -10,7 +10,8 @@ import type {
   Especialista,
   Servicio,
 } from '../types/agenda';
-import { citasMock } from '../mocks/citas';
+import { ESPECIALISTAS_MOCK, SERVICIOS_MOCK } from '../mocks/agendaMock';
+import { citasMock, crearCitaMock } from '../mocks/citas';
 import { fechaLocal } from '../utils/fechas';
 
 // Modo datos de prueba para /agenda mientras el backend (ACM-6 / PR #8) no esté desplegado.
@@ -80,11 +81,21 @@ export const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Se usa /servicios en lugar de /api/servicios porque la instancia `api` ya tiene `/api` en su baseURL.
 export async function listarServicios(): Promise<Servicio[]> {
+  if (USANDO_MOCKS) {
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    return SERVICIOS_MOCK;
+  }
+
   const response = await api.get<ApiDataResponse<Servicio[]>>('/servicios');
   return response.data.data;
 }
 
 export async function listarEspecialistas(): Promise<Especialista[]> {
+  if (USANDO_MOCKS) {
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    return ESPECIALISTAS_MOCK;
+  }
+
   const response = await api.get<ApiDataResponse<Especialista[]>>('/especialistas');
   return response.data.data;
 }
@@ -141,6 +152,12 @@ function motivoReservaNoRegistrada(error: unknown): string {
 }
 
 export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen> {
+  if (USANDO_MOCKS) {
+    await esperar(500);
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    return crearCitaMock(payload);
+  }
+
   let creada: CitaCreada;
   try {
     const response = await api.post<ApiDataResponse<CitaCreada>>('/citas', payload);
@@ -159,9 +176,7 @@ export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen>
       throw new ConflictoAgendaError(backendMessage);
     }
 
-    // Con la API real un fallo siempre se muestra como fallo. Solo el modo de prueba puede simular la cita.
-    if (!USANDO_MOCKS) throw new ReservaNoRegistradaError(motivoReservaNoRegistrada(error));
-    throw error;
+    throw new ReservaNoRegistradaError(motivoReservaNoRegistrada(error));
   }
   return completarCita(creada, payload);
 }

@@ -1,10 +1,11 @@
-import type { CitaResumen } from "../types/agenda";
+import type { CitaResumen, CrearCitaRequest } from "../types/agenda";
+import { ESPECIALISTAS_MOCK, SERVICIOS_MOCK } from "./agendaMock";
 import { construirFechaInicioIso, hoy, sumarDias } from "../utils/fechas";
 
 // Datos de prueba con la forma EXACTA del contrato oficial (00 — Contexto Maestro, §1.3):
 // camelCase + fechas ISO con offset -05:00. El servicio los devuelve como si vinieran en { data }.
-const DRA_MORALES = { id: "01935a00-0000-7000-8000-000000000021", nombreCompleto: "Dra. Camila Morales" };
-const DR_RUIZ = { id: "01935a00-0000-7000-8000-000000000022", nombreCompleto: "Dr. Esteban Ruiz" };
+const DRA_MORALES = { id: "esp-001", nombreCompleto: "Dr. Carlos Mendoza" };
+const DR_RUIZ = { id: "esp-002", nombreCompleto: "Dra. Valeria Paredes" };
 
 const VALORACION = { id: "srv-1", nombre: "Valoración Odontológica Inicial", tipo: "VALORACION" as const };
 const CONTROL = { id: "srv-2", nombre: "Control post-tratamiento", tipo: "VALORACION" as const };
@@ -61,3 +62,34 @@ export const citasMock: CitaResumen[] = [
   cita(MANANA, "08:30", 60, "Ricardo Benítez", "+593967778899", ENDODONCIA, DRA_MORALES),
   cita(MANANA, "12:00", 30, "Daniela Pozo", "+593970001122", CONTROL, DR_RUIZ),
 ];
+
+export function crearCitaMock(payload: CrearCitaRequest): CitaResumen {
+  const servicio = SERVICIOS_MOCK.find((item) => item.id === payload.servicioId);
+  const especialista = ESPECIALISTAS_MOCK.find((item) => item.id === payload.especialistaId);
+  if (!servicio || !especialista) {
+    throw new Error("No se encontró el servicio o especialista de la cita.");
+  }
+
+  const fechaInicio = payload.fechaInicio;
+  const fechaFin = new Date(
+    Date.parse(fechaInicio) + servicio.duracionMinutos * 60_000,
+  ).toISOString();
+  contador++;
+  const nuevaCita: CitaResumen = {
+    id: crypto.randomUUID(),
+    codigo: `CITA-${String(contador).padStart(3, "0")}`,
+    fechaInicio,
+    fechaFin,
+    pacienteNombre: payload.pacienteNombre,
+    pacienteTelefono: payload.pacienteTelefono,
+    pacienteDocumento: payload.pacienteDocumento ?? null,
+    estado: "RESERVADA",
+    servicio: { id: servicio.id, nombre: servicio.nombre, tipo: servicio.tipo },
+    especialista: {
+      id: especialista.id,
+      nombreCompleto: especialista.nombreCompleto,
+    },
+  };
+  citasMock.push(nuevaCita);
+  return { ...nuevaCita };
+}

@@ -17,6 +17,13 @@ export interface Especialista {
   id: string;
   nombreCompleto: string;
   especialidad: string;
+  horarioLaboral?: HorarioLaboral;
+}
+
+export interface HorarioLaboral {
+  dias: number[];
+  inicio: string;
+  fin: string;
 }
 
 export interface CrearCitaRequest {

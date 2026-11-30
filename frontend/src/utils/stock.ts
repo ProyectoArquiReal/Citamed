@@ -1,6 +1,12 @@
 import type { Insumo } from "../types/inventario";
+import type { RecetaItem } from "../types/inventario";
 
 export type NivelStock = "CRITICO" | "BAJO" | "OK";
+export type EstadoDisponibilidadReceta =
+  | "SIN_INSUMOS"
+  | "DISPONIBLE"
+  | "INSUFICIENTE"
+  | "NO_VERIFICADO";
 
 // Margen del amarillo: hasta 50 % por encima del mínimo (ej. mínimo 6 → amarillo de 6 a 9).
 const MARGEN_STOCK_BAJO = 1.5;
@@ -12,6 +18,24 @@ export function nivelStock(insumo: Insumo): NivelStock {
   if (insumo.alertaReposicion) return "CRITICO";
   if (insumo.stockDisponibleReal <= insumo.stockMinimo * MARGEN_STOCK_BAJO) return "BAJO";
   return "OK";
+}
+
+export function evaluarDisponibilidadReceta(
+  receta: RecetaItem[],
+  insumos: Insumo[],
+): EstadoDisponibilidadReceta {
+  if (receta.length === 0) return "SIN_INSUMOS";
+
+  const insumosPorId = new Map(insumos.map((insumo) => [insumo.id, insumo]));
+  for (const item of receta) {
+    const insumo = insumosPorId.get(item.insumoId);
+    if (!insumo || !Number.isInteger(item.cantidadRequerida) || item.cantidadRequerida <= 0) {
+      return "NO_VERIFICADO";
+    }
+    if (insumo.stockDisponibleReal < item.cantidadRequerida) return "INSUFICIENTE";
+  }
+
+  return "DISPONIBLE";
 }
 
 export const NIVELES: Record<NivelStock, { etiqueta: string; punto: string; clases: string }> = {
