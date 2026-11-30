@@ -33,9 +33,9 @@ const insumoDb = {
   id: 'insumo-1',
   nombre: 'Anestesia',
   unidadMedida: 'CARTUCHO',
-  stockFisico: 12,
-  stockComprometido: 2,
-  stockMinimo: 11,
+  stockFisico: '12.000',
+  stockComprometido: '2.000',
+  stockMinimo: '11.000',
 };
 
 const recetaDb = {

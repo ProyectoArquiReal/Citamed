@@ -31,6 +31,153 @@ function postgresErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 
+type HorarioDia = { inicio?: unknown; fin?: unknown };
+type HorarioJson = Record<string, unknown>;
+
+const DIA_ISO: Record<string, number> = {
+  Monday: 1,
+  Tuesday: 2,
+  Wednesday: 3,
+  Thursday: 4,
+  Friday: 5,
+  Saturday: 6,
+  Sunday: 7,
+};
+
+const NOMBRE_DIA: Record<number, string> = {
+  1: 'lunes',
+  2: 'martes',
+  3: 'miercoles',
+  4: 'jueves',
+  5: 'viernes',
+  6: 'sabado',
+  7: 'domingo',
+};
+
+function esObjetoJson(valor: unknown): valor is HorarioJson {
+  return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+}
+
+function horaEnMinutos(valor: unknown): number | undefined {
+  if (typeof valor !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(valor)) {
+    return undefined;
+  }
+  const [hora, minuto] = valor.split(':').map(Number);
+  return hora * 60 + minuto;
+}
+
+function partesLocales(fecha: Date, zonaHoraria: string) {
+  const partes = new Intl.DateTimeFormat('en-US', {
+    timeZone: zonaHoraria,
+    weekday: 'long',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(fecha);
+  const valor = (tipo: Intl.DateTimeFormatPartTypes) =>
+    partes.find((parte) => parte.type === tipo)?.value;
+  const weekday = valor('weekday');
+  const year = valor('year');
+  const month = valor('month');
+  const day = valor('day');
+  const hour = Number(valor('hour'));
+  const minute = Number(valor('minute'));
+  const diaIso = weekday ? DIA_ISO[weekday] : undefined;
+  if (!diaIso || !year || !month || !day || !Number.isFinite(hour) || !Number.isFinite(minute)) {
+    throw new BadRequestException({
+      code: 'INVALID_CLINIC_TIMEZONE',
+      message: 'No se pudo validar la cita con la zona horaria del consultorio.',
+    });
+  }
+  return {
+    fechaLocal: `${year}-${month}-${day}`,
+    diaIso,
+    minutos: hour * 60 + minute,
+  };
+}
+
+function horarioConsultorioParaDia(horario: unknown, diaIso: number): HorarioDia | undefined {
+  if (!esObjetoJson(horario)) return undefined;
+  const nombreDia = NOMBRE_DIA[diaIso];
+  for (const [clave, valor] of Object.entries(horario)) {
+    if (!esObjetoJson(valor)) continue;
+    const claveNormalizada = clave.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const coincideDia = claveNormalizada === nombreDia;
+    const coincideSemanaLaboral = claveNormalizada === 'lunes_a_viernes' && diaIso >= 1 && diaIso <= 5;
+    const coincideSabado = claveNormalizada === 'sabado' && diaIso === 6;
+    if (coincideDia || coincideSemanaLaboral || coincideSabado) {
+      return valor as HorarioDia;
+    }
+  }
+  return undefined;
+}
+
+function validarHorarioCita(
+  inicio: Date,
+  fin: Date,
+  zonaHoraria: string,
+  horarioAtencion: unknown,
+  horarioEspecialista: unknown,
+): void {
+  if (inicio.getTime() <= Date.now()) {
+    throw new BadRequestException({
+      code: 'APPOINTMENT_IN_PAST',
+      message: 'No se pueden agendar citas en una fecha u hora pasada.',
+    });
+  }
+
+  const inicioLocal = partesLocales(inicio, zonaHoraria);
+  const finLocal = partesLocales(fin, zonaHoraria);
+  if (inicioLocal.diaIso === 7) {
+    throw new BadRequestException({
+      code: 'SUNDAY_APPOINTMENT_NOT_ALLOWED',
+      message: 'La clínica no agenda citas los domingos.',
+    });
+  }
+  if (inicioLocal.fechaLocal !== finLocal.fechaLocal) {
+    throw new BadRequestException({
+      code: 'OUTSIDE_BUSINESS_HOURS',
+      message: 'La cita debe terminar dentro del mismo horario de atención.',
+    });
+  }
+
+  const horarioClinica = horarioConsultorioParaDia(horarioAtencion, inicioLocal.diaIso);
+  const apertura = horaEnMinutos(horarioClinica?.inicio);
+  const cierre = horaEnMinutos(horarioClinica?.fin);
+  if (apertura === undefined || cierre === undefined || cierre <= apertura ||
+      inicioLocal.minutos < apertura || finLocal.minutos > cierre) {
+    throw new BadRequestException({
+      code: 'OUTSIDE_BUSINESS_HOURS',
+      message: 'La hora solicitada está fuera del horario de atención del consultorio.',
+    });
+  }
+
+  if (!esObjetoJson(horarioEspecialista) || Object.keys(horarioEspecialista).length === 0) {
+    return;
+  }
+  const dias = horarioEspecialista.dias;
+  const inicioEspecialista = horaEnMinutos(horarioEspecialista.inicio);
+  const finEspecialista = horaEnMinutos(horarioEspecialista.fin);
+  if (
+    !Array.isArray(dias) ||
+    !dias.every((dia) => Number.isInteger(dia) && dia >= 1 && dia <= 7) ||
+    inicioEspecialista === undefined ||
+    finEspecialista === undefined ||
+    finEspecialista <= inicioEspecialista ||
+    !dias.includes(inicioLocal.diaIso) ||
+    inicioLocal.minutos < inicioEspecialista ||
+    finLocal.minutos > finEspecialista
+  ) {
+    throw new BadRequestException({
+      code: 'OUTSIDE_SPECIALIST_HOURS',
+      message: 'La hora solicitada está fuera del horario laboral del especialista.',
+    });
+  }
+}
+
 @Injectable()
 export class CitasService {
   constructor(
@@ -102,9 +249,26 @@ export class CitasService {
       const especialista = await client.query<{
         id: string;
         activo: boolean;
+        nombreCompleto: string;
+        especialidad: string;
+        sillonOCabina: string | null;
+        horarioLaboral: unknown;
+        zonaHoraria: string;
+        horarioAtencion: unknown;
       }>(
-        'SELECT id, activo FROM especialistas WHERE id = $1',
-        [dto.especialistaId],
+        `SELECT
+           e.id,
+           e.activo,
+           e.nombre_completo AS "nombreCompleto",
+           e.especialidad,
+           e.sillon_o_cabina AS "sillonOCabina",
+           e.horario_laboral AS "horarioLaboral",
+           cc.zona_horaria AS "zonaHoraria",
+           cc.horario_atencion AS "horarioAtencion"
+         FROM especialistas e
+         JOIN consultorio_config cc ON cc.id = e.consultorio_id
+         WHERE e.id = $1 AND e.consultorio_id = $2`,
+        [dto.especialistaId, consultorioId],
       );
       if (!especialista.rows[0]?.activo) {
         throw new NotFoundException({
@@ -115,12 +279,16 @@ export class CitasService {
 
       const servicio = await client.query<{
         id: string;
+        nombre: string;
         duracion_minutos: number;
         activo: boolean;
         tipo: string;
       }>(
-        'SELECT id, duracion_minutos, activo, tipo FROM servicios WHERE id = $1 FOR SHARE',
-        [dto.servicioId],
+        `SELECT id, nombre, duracion_minutos, activo, tipo
+         FROM servicios
+         WHERE id = $1 AND consultorio_id = $2
+         FOR SHARE`,
+        [dto.servicioId, consultorioId],
       );
       if (!servicio.rows[0]?.activo) {
         throw new NotFoundException({
@@ -138,6 +306,13 @@ export class CitasService {
       }
       const end = new Date(
         start.getTime() + Number(servicio.rows[0].duracion_minutos) * 60_000,
+      );
+      validarHorarioCita(
+        start,
+        end,
+        especialista.rows[0].zonaHoraria,
+        especialista.rows[0].horarioAtencion,
+        especialista.rows[0].horarioLaboral,
       );
 
       // Doble protección anti-solapamiento:
@@ -233,7 +408,18 @@ export class CitasService {
             dto.servicioId,
           );
         }
-        return cita;
+        return {
+          ...cita,
+          servicio: {
+            id: servicio.rows[0].id,
+            nombre: servicio.rows[0].nombre,
+            tipo: servicio.rows[0].tipo,
+          },
+          especialista: {
+            id: especialista.rows[0].id,
+            nombreCompleto: especialista.rows[0].nombreCompleto,
+          },
+        };
       } catch (error) {
         if (postgresErrorCode(error) === '23P01') {
           throw new ConflictException({

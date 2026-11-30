@@ -82,7 +82,7 @@ INSERT INTO usuarios (
     '$argon2id$v=19$m=65536,t=3,p=4$qSl+C+D9UEXtTrg8XGOQAA$TIE59KfewRJHbyEOMCMdYmxQzQVmi+HNqs/9QqyR9jk',
     'Andrés Mendoza (Admin Bodega)',
     'ADMIN_BODEGA',
-    TRUE,
+    FALSE,
     TRUE
 )
 ON CONFLICT (consultorio_id, email) DO NOTHING;

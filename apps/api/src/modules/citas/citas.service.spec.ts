@@ -37,18 +37,58 @@ function crearServicio(
   };
 }
 
-const citaCreada = {
-  id: 'cita-1',
-  codigo: 'CITA-001',
-  estado: 'RESERVADA',
-};
-
 const dtoCita = {
   especialistaId: 'especialista-1',
   servicioId: 'servicio-1',
   pacienteNombre: 'Ana Pérez',
-  fechaInicio: '2026-12-01T09:00:00-05:00',
+  fechaInicio: '2099-05-05T09:00:00-05:00',
 } as CreateCitaDto;
+
+const especialistaDemo = {
+  id: 'especialista-1',
+  activo: true,
+  nombreCompleto: 'Dra. Camila Morales',
+  especialidad: 'Endodoncia',
+  sillonOCabina: 'Sillón 1',
+  horarioLaboral: { dias: [1, 2, 3, 4, 5], inicio: '08:30', fin: '17:30' },
+  zonaHoraria: 'America/Guayaquil',
+  horarioAtencion: {
+    lunes_a_viernes: { inicio: '08:30', fin: '18:30' },
+    sabado: { inicio: '09:00', fin: '13:00' },
+  },
+};
+
+const servicioDemo = {
+  id: 'servicio-1',
+  nombre: 'Endodoncia',
+  duracion_minutos: 45,
+  activo: true,
+  tipo: 'PROCEDIMIENTO',
+};
+
+const citaInsertada = {
+  id: 'cita-1',
+  codigo: 'CITA-001',
+  estado: 'RESERVADA',
+  fechaInicio: dtoCita.fechaInicio,
+  fechaFin: '2099-05-05T14:45:00.000Z',
+  pacienteNombre: 'Ana Pérez',
+};
+
+const citaCompleta = {
+  ...citaInsertada,
+  servicio: { id: 'servicio-1', nombre: 'Endodoncia', tipo: 'PROCEDIMIENTO' },
+  especialista: { id: 'especialista-1', nombreCompleto: 'Dra. Camila Morales' },
+};
+
+function respuestasCrearCita(tipo = 'PROCEDIMIENTO', duracion = 45) {
+  return [
+    consulta(especialistaDemo),
+    consulta({ ...servicioDemo, tipo, duracion_minutos: duracion }),
+    consulta(),
+    consulta(citaInsertada),
+  ];
+}
 
 function consulta(...rows: Record<string, unknown>[]): RespuestaConsulta {
   return { rows, rowCount: rows.length };
@@ -68,16 +108,11 @@ describe('CitasService con inventario', () => {
   });
 
   it('reserva stock en la misma transacción al crear una cita PROCEDIMIENTO', async () => {
-    const servicio = crearServicio([
-      consulta({ id: 'especialista-1', activo: true }),
-      consulta({ id: 'servicio-1', duracion_minutos: 45, activo: true, tipo: 'PROCEDIMIENTO' }),
-      consulta(),
-      consulta(citaCreada),
-    ]);
+    const servicio = crearServicio(respuestasCrearCita());
 
     await expect(
       servicio.service.crearCita('consultorio-1', 'usuario-1', dtoCita),
-    ).resolves.toEqual(citaCreada);
+    ).resolves.toEqual(citaCompleta);
     expect(servicio.stock.reservar).toHaveBeenCalledWith(
       expect.anything(),
       'consultorio-1',
@@ -88,14 +123,35 @@ describe('CitasService con inventario', () => {
   });
 
   it('no consulta stock al crear una cita de VALORACION', async () => {
-    const servicio = crearServicio([
-      consulta({ id: 'especialista-1', activo: true }),
-      consulta({ id: 'servicio-1', duracion_minutos: 30, activo: true, tipo: 'VALORACION' }),
-      consulta(),
-      consulta(citaCreada),
-    ]);
+    const servicio = crearServicio(respuestasCrearCita('VALORACION', 30));
     await servicio.service.crearCita('consultorio-1', 'usuario-1', dtoCita);
     expect(servicio.stock.reservar).not.toHaveBeenCalled();
+  });
+
+  it('devuelve servicio y especialista completos en la respuesta de creación', async () => {
+    const servicio = crearServicio(respuestasCrearCita('VALORACION', 30));
+    await expect(
+      servicio.service.crearCita('consultorio-1', 'usuario-1', dtoCita),
+    ).resolves.toMatchObject({
+      servicio: { id: 'servicio-1', nombre: 'Endodoncia', tipo: 'VALORACION' },
+      especialista: { id: 'especialista-1', nombreCompleto: 'Dra. Camila Morales' },
+    });
+  });
+
+  it.each([
+    ['una fecha pasada', '2020-05-05T09:00:00-05:00', 'APPOINTMENT_IN_PAST'],
+    ['un domingo', '2099-05-10T09:00:00-05:00', 'SUNDAY_APPOINTMENT_NOT_ALLOWED'],
+    ['una hora de madrugada', '2099-05-05T03:00:00-05:00', 'OUTSIDE_BUSINESS_HOURS'],
+    ['una hora fuera del horario del especialista', '2099-05-05T17:00:00-05:00', 'OUTSIDE_SPECIALIST_HOURS'],
+  ])('rechaza reservar %s', async (_caso, fechaInicio, codigo) => {
+    const servicio = crearServicio(respuestasCrearCita());
+    const error = await servicio.service
+      .crearCita('consultorio-1', 'usuario-1', { ...dtoCita, fechaInicio } as CreateCitaDto)
+      .catch((value: unknown) => value);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as BadRequestException).getResponse()).toMatchObject({ code: codigo });
+    expect(servicio.query).toHaveBeenCalledTimes(2);
   });
 
   it('devuelve 409 y revierte la cita si no hay stock suficiente', async () => {
@@ -110,12 +166,7 @@ describe('CitasService con inventario', () => {
       completar: vi.fn(),
       liberar: vi.fn(),
     };
-    const servicio = crearServicio([
-      consulta({ id: 'especialista-1', activo: true }),
-      consulta({ id: 'servicio-1', duracion_minutos: 45, activo: true, tipo: 'PROCEDIMIENTO' }),
-      consulta(),
-      consulta(citaCreada),
-    ], stock);
+    const servicio = crearServicio(respuestasCrearCita(), stock);
 
     const error = await servicio.service
       .crearCita('consultorio-1', 'usuario-1', dtoCita)
