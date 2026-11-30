@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DatabaseService } from '../../shared/database/database.service';
+import { GestionarStockCitaUseCase } from '../inventario/application/gestionar-stock-cita.use-case';
+import { ErrorDominioInventario } from '../inventario/domain/errores-inventario';
 import { CreateCitaDto } from './dto/create-cita.dto';
 import { UpdateEstadoCitaDto } from './dto/update-estado-cita.dto';
 
@@ -29,9 +31,159 @@ function postgresErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 
+type HorarioDia = { inicio?: unknown; fin?: unknown };
+type HorarioJson = Record<string, unknown>;
+
+const DIA_ISO: Record<string, number> = {
+  Monday: 1,
+  Tuesday: 2,
+  Wednesday: 3,
+  Thursday: 4,
+  Friday: 5,
+  Saturday: 6,
+  Sunday: 7,
+};
+
+const NOMBRE_DIA: Record<number, string> = {
+  1: 'lunes',
+  2: 'martes',
+  3: 'miercoles',
+  4: 'jueves',
+  5: 'viernes',
+  6: 'sabado',
+  7: 'domingo',
+};
+
+function esObjetoJson(valor: unknown): valor is HorarioJson {
+  return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+}
+
+function horaEnMinutos(valor: unknown): number | undefined {
+  if (typeof valor !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(valor)) {
+    return undefined;
+  }
+  const [hora, minuto] = valor.split(':').map(Number);
+  return hora * 60 + minuto;
+}
+
+function partesLocales(fecha: Date, zonaHoraria: string) {
+  const partes = new Intl.DateTimeFormat('en-US', {
+    timeZone: zonaHoraria,
+    weekday: 'long',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(fecha);
+  const valor = (tipo: Intl.DateTimeFormatPartTypes) =>
+    partes.find((parte) => parte.type === tipo)?.value;
+  const weekday = valor('weekday');
+  const year = valor('year');
+  const month = valor('month');
+  const day = valor('day');
+  const hour = Number(valor('hour'));
+  const minute = Number(valor('minute'));
+  const diaIso = weekday ? DIA_ISO[weekday] : undefined;
+  if (!diaIso || !year || !month || !day || !Number.isFinite(hour) || !Number.isFinite(minute)) {
+    throw new BadRequestException({
+      code: 'INVALID_CLINIC_TIMEZONE',
+      message: 'No se pudo validar la cita con la zona horaria del consultorio.',
+    });
+  }
+  return {
+    fechaLocal: `${year}-${month}-${day}`,
+    diaIso,
+    minutos: hour * 60 + minute,
+  };
+}
+
+function horarioConsultorioParaDia(horario: unknown, diaIso: number): HorarioDia | undefined {
+  if (!esObjetoJson(horario)) return undefined;
+  const nombreDia = NOMBRE_DIA[diaIso];
+  for (const [clave, valor] of Object.entries(horario)) {
+    if (!esObjetoJson(valor)) continue;
+    const claveNormalizada = clave.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const coincideDia = claveNormalizada === nombreDia;
+    const coincideSemanaLaboral = claveNormalizada === 'lunes_a_viernes' && diaIso >= 1 && diaIso <= 5;
+    const coincideSabado = claveNormalizada === 'sabado' && diaIso === 6;
+    if (coincideDia || coincideSemanaLaboral || coincideSabado) {
+      return valor as HorarioDia;
+    }
+  }
+  return undefined;
+}
+
+function validarHorarioCita(
+  inicio: Date,
+  fin: Date,
+  zonaHoraria: string,
+  horarioAtencion: unknown,
+  horarioEspecialista: unknown,
+): void {
+  if (inicio.getTime() <= Date.now()) {
+    throw new BadRequestException({
+      code: 'APPOINTMENT_IN_PAST',
+      message: 'No se pueden agendar citas en una fecha u hora pasada.',
+    });
+  }
+
+  const inicioLocal = partesLocales(inicio, zonaHoraria);
+  const finLocal = partesLocales(fin, zonaHoraria);
+  if (inicioLocal.diaIso === 7) {
+    throw new BadRequestException({
+      code: 'SUNDAY_APPOINTMENT_NOT_ALLOWED',
+      message: 'La clínica no agenda citas los domingos.',
+    });
+  }
+  if (inicioLocal.fechaLocal !== finLocal.fechaLocal) {
+    throw new BadRequestException({
+      code: 'OUTSIDE_BUSINESS_HOURS',
+      message: 'La cita debe terminar dentro del mismo horario de atención.',
+    });
+  }
+
+  const horarioClinica = horarioConsultorioParaDia(horarioAtencion, inicioLocal.diaIso);
+  const apertura = horaEnMinutos(horarioClinica?.inicio);
+  const cierre = horaEnMinutos(horarioClinica?.fin);
+  if (apertura === undefined || cierre === undefined || cierre <= apertura ||
+      inicioLocal.minutos < apertura || finLocal.minutos > cierre) {
+    throw new BadRequestException({
+      code: 'OUTSIDE_BUSINESS_HOURS',
+      message: 'La hora solicitada está fuera del horario de atención del consultorio.',
+    });
+  }
+
+  if (!esObjetoJson(horarioEspecialista) || Object.keys(horarioEspecialista).length === 0) {
+    return;
+  }
+  const dias = horarioEspecialista.dias;
+  const inicioEspecialista = horaEnMinutos(horarioEspecialista.inicio);
+  const finEspecialista = horaEnMinutos(horarioEspecialista.fin);
+  if (
+    !Array.isArray(dias) ||
+    !dias.every((dia) => Number.isInteger(dia) && dia >= 1 && dia <= 7) ||
+    inicioEspecialista === undefined ||
+    finEspecialista === undefined ||
+    finEspecialista <= inicioEspecialista ||
+    !dias.includes(inicioLocal.diaIso) ||
+    inicioLocal.minutos < inicioEspecialista ||
+    finLocal.minutos > finEspecialista
+  ) {
+    throw new BadRequestException({
+      code: 'OUTSIDE_SPECIALIST_HOURS',
+      message: 'La hora solicitada está fuera del horario laboral del especialista.',
+    });
+  }
+}
+
 @Injectable()
 export class CitasService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly gestionarStockCita: GestionarStockCitaUseCase,
+  ) {}
 
   async listarPorFecha(consultorioId: string, fecha?: string) {
     if (!fecha || !isValidDateOnly(fecha)) {
@@ -92,13 +244,31 @@ export class CitasService {
     usuarioId: string,
     dto: CreateCitaDto,
   ) {
-    return this.db.withTenantTx(consultorioId, async (client) => {
+    return this.conTraducirErroresInventario(() =>
+      this.db.withTenantTx(consultorioId, async (client) => {
       const especialista = await client.query<{
         id: string;
         activo: boolean;
+        nombreCompleto: string;
+        especialidad: string;
+        sillonOCabina: string | null;
+        horarioLaboral: unknown;
+        zonaHoraria: string;
+        horarioAtencion: unknown;
       }>(
-        'SELECT id, activo FROM especialistas WHERE id = $1',
-        [dto.especialistaId],
+        `SELECT
+           e.id,
+           e.activo,
+           e.nombre_completo AS "nombreCompleto",
+           e.especialidad,
+           e.sillon_o_cabina AS "sillonOCabina",
+           e.horario_laboral AS "horarioLaboral",
+           cc.zona_horaria AS "zonaHoraria",
+           cc.horario_atencion AS "horarioAtencion"
+         FROM especialistas e
+         JOIN consultorio_config cc ON cc.id = e.consultorio_id
+         WHERE e.id = $1 AND e.consultorio_id = $2`,
+        [dto.especialistaId, consultorioId],
       );
       if (!especialista.rows[0]?.activo) {
         throw new NotFoundException({
@@ -109,11 +279,16 @@ export class CitasService {
 
       const servicio = await client.query<{
         id: string;
+        nombre: string;
         duracion_minutos: number;
         activo: boolean;
+        tipo: string;
       }>(
-        'SELECT id, duracion_minutos, activo FROM servicios WHERE id = $1',
-        [dto.servicioId],
+        `SELECT id, nombre, duracion_minutos, activo, tipo
+         FROM servicios
+         WHERE id = $1 AND consultorio_id = $2
+         FOR SHARE`,
+        [dto.servicioId, consultorioId],
       );
       if (!servicio.rows[0]?.activo) {
         throw new NotFoundException({
@@ -131,6 +306,13 @@ export class CitasService {
       }
       const end = new Date(
         start.getTime() + Number(servicio.rows[0].duracion_minutos) * 60_000,
+      );
+      validarHorarioCita(
+        start,
+        end,
+        especialista.rows[0].zonaHoraria,
+        especialista.rows[0].horarioAtencion,
+        especialista.rows[0].horarioLaboral,
       );
 
       // Doble protección anti-solapamiento:
@@ -215,7 +397,29 @@ export class CitasService {
             dto.notas?.trim() || null,
           ],
         );
-        return inserted.rows[0];
+        const cita = inserted.rows[0];
+        if (servicio.rows[0].tipo === 'PROCEDIMIENTO') {
+          // La cita y sus compromisos de stock comparten esta transacción:
+          // un faltante revierte también la reserva de horario recién insertada.
+          await this.gestionarStockCita.reservar(
+            client,
+            consultorioId,
+            cita.id,
+            dto.servicioId,
+          );
+        }
+        return {
+          ...cita,
+          servicio: {
+            id: servicio.rows[0].id,
+            nombre: servicio.rows[0].nombre,
+            tipo: servicio.rows[0].tipo,
+          },
+          especialista: {
+            id: especialista.rows[0].id,
+            nombreCompleto: especialista.rows[0].nombreCompleto,
+          },
+        };
       } catch (error) {
         if (postgresErrorCode(error) === '23P01') {
           throw new ConflictException({
@@ -225,7 +429,8 @@ export class CitasService {
         }
         throw error;
       }
-    });
+      }),
+    );
   }
 
   async actualizarEstado(
@@ -233,15 +438,29 @@ export class CitasService {
     citaId: string,
     estado: UpdateEstadoCitaDto,
   ) {
-    return this.db.withTenantTx(consultorioId, async (client) => {
+    return this.conTraducirErroresInventario(() =>
+      this.db.withTenantTx(consultorioId, async (client) => {
       // FOR UPDATE bloquea la fila de la cita durante la transacción para evitar
       // transiciones concurrentes contradictorias; version + 1 mantiene trazabilidad optimista.
       const current = await client.query<{
         id: string;
         codigo: string;
         estado: string;
+        servicioId: string;
+        tipoServicio: string;
       }>(
-        'SELECT id, codigo, estado FROM citas WHERE id = $1 FOR UPDATE',
+        `SELECT
+           c.id,
+           c.codigo,
+           c.estado,
+           c.servicio_id AS "servicioId",
+           s.tipo AS "tipoServicio"
+         FROM citas c
+         JOIN servicios s
+           ON s.consultorio_id = c.consultorio_id
+          AND s.id = c.servicio_id
+         WHERE c.id = $1
+         FOR UPDATE OF c, s`,
         [citaId],
       );
 
@@ -261,6 +480,48 @@ export class CitasService {
           code: 'INVALID_STATE_TRANSITION',
           message: `No se puede cambiar una cita en estado ${cita.estado} a ${estado.estado}.`,
         });
+      }
+
+      if (
+        estado.estado === 'COMPLETADA' &&
+        cita.tipoServicio === 'PROCEDIMIENTO' &&
+        cita.estado !== 'RESERVADA' &&
+        cita.estado !== 'COMPLETADA'
+      ) {
+        throw new ConflictException({
+          code: 'PROCEDIMIENTO_NO_RESERVADO',
+          message: 'No se puede completar un procedimiento que no tiene una reserva confirmada de stock.',
+        });
+      }
+
+      if (cita.tipoServicio === 'PROCEDIMIENTO') {
+        if (estado.estado === 'RESERVADA') {
+          // La operación es idempotente si la cita ya tenía una reserva activa.
+          await this.gestionarStockCita.reservar(
+            client,
+            consultorioId,
+            cita.id,
+            cita.servicioId,
+          );
+        } else if (
+          estado.estado === 'COMPLETADA' &&
+          cita.estado !== 'COMPLETADA'
+        ) {
+          await this.gestionarStockCita.completar(
+            client,
+            consultorioId,
+            cita.id,
+          );
+        } else if (
+          estado.estado === 'CANCELADA' &&
+          cita.estado === 'RESERVADA'
+        ) {
+          await this.gestionarStockCita.liberar(
+            client,
+            consultorioId,
+            cita.id,
+          );
+        }
       }
 
       try {
@@ -296,6 +557,24 @@ export class CitasService {
         }
         throw error;
       }
-    });
+      }),
+    );
+  }
+
+  private async conTraducirErroresInventario<T>(
+    operacion: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await operacion();
+    } catch (error) {
+      if (error instanceof ErrorDominioInventario) {
+        throw new ConflictException({
+          code: error.codigo,
+          message: error.message,
+          ...error.detalles,
+        });
+      }
+      throw error;
+    }
   }
 }

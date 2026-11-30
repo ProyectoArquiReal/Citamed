@@ -3,6 +3,7 @@ import {
   ConflictoAgendaError,
   crearCita,
   listarEspecialistas,
+  listarCitasPorFecha,
   listarServicios,
 } from '../../services/citasService';
 import {
@@ -16,6 +17,7 @@ import TarjetaComprobanteCita, {
 import type {
   CitaResumen,
   Especialista,
+  EstadoCita,
   Servicio,
 } from '../../types/agenda';
 import {
@@ -25,6 +27,37 @@ import {
 } from '../../utils/fechas';
 
 type PasoFlujo = 1 | 2 | 3;
+
+const ESTADOS_CITA_ACTIVOS: EstadoCita[] = [
+  'PENDIENTE_CONFIRMACION',
+  'RESERVADA',
+  'EN_ATENCION',
+];
+
+type ResultadoDisponibilidad =
+  | { clave: string; citas: CitaResumen[] }
+  | { clave: string; error: string };
+
+function seCruzaConCitaActiva(
+  fecha: string,
+  hora: string,
+  duracionMinutos: number,
+  especialistaId: string,
+  cita: CitaResumen,
+): boolean {
+  if (
+    cita.especialista.id !== especialistaId ||
+    !ESTADOS_CITA_ACTIVOS.includes(cita.estado)
+  ) {
+    return false;
+  }
+
+  const inicioNuevo = new Date(construirFechaInicioIso(fecha, hora)).getTime();
+  const finNuevo = inicioNuevo + duracionMinutos * 60_000;
+  const inicioExistente = new Date(cita.fechaInicio).getTime();
+  const finExistente = new Date(cita.fechaFin).getTime();
+  return inicioNuevo < finExistente && finNuevo > inicioExistente;
+}
 
 export default function FlujoAgendar() {
   const [pasoActual, setPasoActual] = useState<PasoFlujo>(1);
@@ -42,6 +75,11 @@ export default function FlujoAgendar() {
   const fechasDisponibles = obtenerFechasProximosDias(5);
   const [fechaSeleccionada, setFechaSeleccionada] = useState<string>(fechasDisponibles[0] ?? '');
   const [franjaSeleccionada, setFranjaSeleccionada] = useState<string>('');
+  const [resultadoDisponibilidad, setResultadoDisponibilidad] = useState<ResultadoDisponibilidad | null>(null);
+  const especialistaIdSeleccionado = especialistaSeleccionado?.id;
+  const claveDisponibilidad = especialistaIdSeleccionado && fechaSeleccionada
+    ? `${especialistaIdSeleccionado}:${fechaSeleccionada}`
+    : null;
 
   // Datos del paciente (Paso 3).
   const [pacienteNombre, setPacienteNombre] = useState('');
@@ -79,16 +117,75 @@ export default function FlujoAgendar() {
       }
     }
 
-    cargarCatalogos();
+    void cargarCatalogos();
 
     return () => {
       activo = false;
     };
   }, []);
 
+  useEffect(() => {
+    if (!claveDisponibilidad || !fechaSeleccionada) return;
+
+    let activo = true;
+
+    void listarCitasPorFecha(fechaSeleccionada)
+      .then((citas) => {
+        if (activo) {
+          setResultadoDisponibilidad({ clave: claveDisponibilidad, citas });
+        }
+      })
+      .catch(() => {
+        if (activo) {
+          setResultadoDisponibilidad({
+            clave: claveDisponibilidad,
+            error: 'No se pudo consultar la disponibilidad. Intenta de nuevo antes de continuar.',
+          });
+        }
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [fechaSeleccionada, claveDisponibilidad]);
+
   const puedeAvanzarPaso1 = Boolean(servicioSeleccionado);
+  const disponibilidadActual =
+    claveDisponibilidad && resultadoDisponibilidad?.clave === claveDisponibilidad
+      ? resultadoDisponibilidad
+      : null;
+  const citasDelDia = disponibilidadActual && 'citas' in disponibilidadActual
+    ? disponibilidadActual.citas
+    : [];
+  const errorDisponibilidad = disponibilidadActual && 'error' in disponibilidadActual
+    ? disponibilidadActual.error
+    : null;
+  const cargandoDisponibilidad = Boolean(claveDisponibilidad && !disponibilidadActual);
+  const disponibilidadConsultadaPara =
+    disponibilidadActual && 'citas' in disponibilidadActual ? disponibilidadActual.clave : null;
+  const horariosOcupados = new Set(
+    FRANJAS_HORARIAS_MOCK.filter((hora) =>
+      especialistaSeleccionado && servicioSeleccionado
+        ? citasDelDia.some((cita) =>
+            seCruzaConCitaActiva(
+              fechaSeleccionada,
+              hora,
+              servicioSeleccionado.duracionMinutos,
+              especialistaSeleccionado.id,
+              cita,
+            ),
+          )
+        : false,
+    ),
+  );
   const puedeAvanzarPaso2 = Boolean(
-    especialistaSeleccionado && fechaSeleccionada && franjaSeleccionada
+    especialistaSeleccionado &&
+      fechaSeleccionada &&
+      franjaSeleccionada &&
+      !horariosOcupados.has(franjaSeleccionada) &&
+      disponibilidadConsultadaPara === claveDisponibilidad &&
+      !cargandoDisponibilidad &&
+      !errorDisponibilidad,
   );
   const puedeEnviarPaso3 =
     pacienteNombre.trim().length >= 2 && pacienteTelefono.trim().length >= 7;
@@ -260,6 +357,7 @@ export default function FlujoAgendar() {
                     type="button"
                     onClick={() => {
                       setServicioSeleccionado(srv);
+                      setFranjaSeleccionada('');
                       setErrorMensaje(null);
                     }}
                     className={`flex flex-col justify-between rounded-xl border p-4 text-left transition ${
@@ -286,12 +384,10 @@ export default function FlujoAgendar() {
                         <span>{srv.duracionMinutos} min</span>
                         <span className="font-semibold">${Number(srv.precioBase).toFixed(2)}</span>
                       </div>
-                      {/* Espacio reservado para el indicador de stock/insumos de v0.2.0 */}
                       <div
-                        data-slot="stock-indicator-v02"
                         className="min-h-[18px] text-[11px] text-slate-400"
                       >
-                        {srv.requiereInsumos ? 'Requiere insumos (v0.2.0)' : 'Sin insumos'}
+                        {srv.requiereInsumos ? 'Requiere insumos' : 'Sin insumos'}
                       </div>
                     </div>
                   </button>
@@ -307,7 +403,7 @@ export default function FlujoAgendar() {
               onClick={() => setPasoActual(2)}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Continuar al paso 2
+              Continuar
             </button>
           </div>
         </div>
@@ -321,7 +417,7 @@ export default function FlujoAgendar() {
           </h2>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">Especialista</label>
+            <p className="block text-sm font-medium text-slate-700">Especialista</p>
             <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {especialistas.map((esp) => {
                 const seleccionado = especialistaSeleccionado?.id === esp.id;
@@ -329,7 +425,11 @@ export default function FlujoAgendar() {
                   <button
                     key={esp.id}
                     type="button"
-                    onClick={() => setEspecialistaSeleccionado(esp)}
+                    onClick={() => {
+                      setEspecialistaSeleccionado(esp);
+                      setFranjaSeleccionada('');
+                      setErrorMensaje(null);
+                    }}
                     className={`rounded-lg border p-3 text-left transition ${
                       seleccionado
                         ? 'border-blue-600 bg-blue-50/60'
@@ -345,7 +445,7 @@ export default function FlujoAgendar() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">Fecha</label>
+            <p className="block text-sm font-medium text-slate-700">Fecha</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {fechasDisponibles.map((fecha) => {
                 const activa = fechaSeleccionada === fecha;
@@ -353,7 +453,11 @@ export default function FlujoAgendar() {
                   <button
                     key={fecha}
                     type="button"
-                    onClick={() => setFechaSeleccionada(fecha)}
+                    onClick={() => {
+                      setFechaSeleccionada(fecha);
+                      setFranjaSeleccionada('');
+                      setErrorMensaje(null);
+                    }}
                     className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
                       activa
                         ? 'border-blue-600 bg-blue-600 text-white'
@@ -368,24 +472,46 @@ export default function FlujoAgendar() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
+            <p className="block text-sm font-medium text-slate-700">
               Franja horaria disponible
-            </label>
+            </p>
+            {cargandoDisponibilidad && (
+              <p role="status" className="mt-2 text-sm text-slate-500">
+                Consultando horarios disponibles...
+              </p>
+            )}
+            {errorDisponibilidad && (
+              <p role="alert" className="mt-2 text-sm text-red-700">
+                {errorDisponibilidad}
+              </p>
+            )}
             <div className="mt-2 flex flex-wrap gap-2">
               {FRANJAS_HORARIAS_MOCK.map((hora) => {
                 const activa = franjaSeleccionada === hora;
+                const ocupada = horariosOcupados.has(hora);
                 return (
                   <button
                     key={hora}
                     type="button"
+                    disabled={
+                      !especialistaSeleccionado ||
+                      !servicioSeleccionado ||
+                      disponibilidadConsultadaPara !== claveDisponibilidad ||
+                      ocupada ||
+                      cargandoDisponibilidad ||
+                      Boolean(errorDisponibilidad)
+                    }
                     onClick={() => setFranjaSeleccionada(hora)}
+                    aria-label={ocupada ? `${hora}, ocupado` : hora}
                     className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
-                      activa
-                        ? 'border-blue-600 bg-blue-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      ocupada
+                        ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                        : activa
+                          ? 'border-blue-600 bg-blue-600 text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    {hora}
+                    {ocupada ? `${hora} · Ocupado` : hora}
                   </button>
                 );
               })}
@@ -403,10 +529,12 @@ export default function FlujoAgendar() {
             <button
               type="button"
               disabled={!puedeAvanzarPaso2}
-              onClick={() => setPasoActual(3)}
+              onClick={() => {
+                if (puedeAvanzarPaso2) setPasoActual(3);
+              }}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Continuar al paso 3
+              Continuar
             </button>
           </div>
         </div>

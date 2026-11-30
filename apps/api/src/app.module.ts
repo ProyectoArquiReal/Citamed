@@ -9,6 +9,14 @@ import { CatalogController } from './modules/catalog/catalog.controller';
 import { CatalogService } from './modules/catalog/catalog.service';
 import { CitasController } from './modules/citas/citas.controller';
 import { CitasService } from './modules/citas/citas.service';
+import { ConfigurarRecetaUseCase } from './modules/inventario/application/configurar-receta.use-case';
+import { GestionarStockCitaUseCase } from './modules/inventario/application/gestionar-stock-cita.use-case';
+import { ListarInsumosUseCase } from './modules/inventario/application/listar-insumos.use-case';
+import { ObtenerRecetaUseCase } from './modules/inventario/application/obtener-receta.use-case';
+import { ReponerInsumoUseCase } from './modules/inventario/application/reponer-insumo.use-case';
+import { INVENTARIO_REPOSITORY } from './modules/inventario/application/inventario.tokens';
+import { InventarioController } from './modules/inventario/infrastructure/http/inventario.controller';
+import { PostgresInventarioRepository } from './modules/inventario/infrastructure/postgres-inventario.repository';
 
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) {
@@ -27,6 +35,7 @@ if (!jwtSecret) {
     AuthController,
     CatalogController,
     CitasController,
+    InventarioController,
   ],
   providers: [
     DatabaseService,
@@ -34,6 +43,13 @@ if (!jwtSecret) {
     AuthService,
     CatalogService,
     CitasService,
+    PostgresInventarioRepository,
+    { provide: INVENTARIO_REPOSITORY, useExisting: PostgresInventarioRepository },
+    ListarInsumosUseCase,
+    ReponerInsumoUseCase,
+    ObtenerRecetaUseCase,
+    ConfigurarRecetaUseCase,
+    GestionarStockCitaUseCase,
   ],
 })
 export class AppModule {}

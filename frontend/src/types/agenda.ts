@@ -1,6 +1,13 @@
 export type TipoServicio = 'VALORACION' | 'PROCEDIMIENTO';
 
-export type EstadoCita = 'RESERVADA' | 'COMPLETADA' | 'CANCELADA';
+export type EstadoCita =
+  | 'PENDIENTE_CONFIRMACION'
+  | 'RESERVADA'
+  | 'REQUIERE_REPOSICION'
+  | 'EN_ATENCION'
+  | 'COMPLETADA'
+  | 'CANCELADA'
+  | 'EXPIRADA';
 
 export interface Servicio {
   id: string;
@@ -41,9 +48,8 @@ export interface CitaResumen {
   especialista: Pick<Especialista, 'id' | 'nombreCompleto'>;
 }
 
-// Respuesta de POST /api/citas: `servicio` y `especialista` pueden faltar (ver completarCita).
-export type CitaCreada = Omit<CitaResumen, 'servicio' | 'especialista'> &
-  Partial<Pick<CitaResumen, 'servicio' | 'especialista'>>;
+// POST /api/citas devuelve la misma estructura de detalle que usa la agenda.
+export type CitaCreada = CitaResumen;
 
 export interface ApiDataResponse<T> {
   data: T;
