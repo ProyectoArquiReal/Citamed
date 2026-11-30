@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DatabaseService } from '../../shared/database/database.service';
+import { GestionarStockCitaUseCase } from '../inventario/application/gestionar-stock-cita.use-case';
+import { ErrorDominioInventario } from '../inventario/domain/errores-inventario';
 import { CreateCitaDto } from './dto/create-cita.dto';
 import { UpdateEstadoCitaDto } from './dto/update-estado-cita.dto';
 
@@ -31,7 +33,10 @@ function postgresErrorCode(error: unknown): string | undefined {
 
 @Injectable()
 export class CitasService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly gestionarStockCita: GestionarStockCitaUseCase,
+  ) {}
 
   async listarPorFecha(consultorioId: string, fecha?: string) {
     if (!fecha || !isValidDateOnly(fecha)) {
@@ -92,7 +97,8 @@ export class CitasService {
     usuarioId: string,
     dto: CreateCitaDto,
   ) {
-    return this.db.withTenantTx(consultorioId, async (client) => {
+    return this.conTraducirErroresInventario(() =>
+      this.db.withTenantTx(consultorioId, async (client) => {
       const especialista = await client.query<{
         id: string;
         activo: boolean;
@@ -111,8 +117,9 @@ export class CitasService {
         id: string;
         duracion_minutos: number;
         activo: boolean;
+        tipo: string;
       }>(
-        'SELECT id, duracion_minutos, activo FROM servicios WHERE id = $1',
+        'SELECT id, duracion_minutos, activo, tipo FROM servicios WHERE id = $1 FOR SHARE',
         [dto.servicioId],
       );
       if (!servicio.rows[0]?.activo) {
@@ -215,7 +222,18 @@ export class CitasService {
             dto.notas?.trim() || null,
           ],
         );
-        return inserted.rows[0];
+        const cita = inserted.rows[0];
+        if (servicio.rows[0].tipo === 'PROCEDIMIENTO') {
+          // La cita y sus compromisos de stock comparten esta transacción:
+          // un faltante revierte también la reserva de horario recién insertada.
+          await this.gestionarStockCita.reservar(
+            client,
+            consultorioId,
+            cita.id,
+            dto.servicioId,
+          );
+        }
+        return cita;
       } catch (error) {
         if (postgresErrorCode(error) === '23P01') {
           throw new ConflictException({
@@ -225,7 +243,8 @@ export class CitasService {
         }
         throw error;
       }
-    });
+      }),
+    );
   }
 
   async actualizarEstado(
@@ -233,15 +252,29 @@ export class CitasService {
     citaId: string,
     estado: UpdateEstadoCitaDto,
   ) {
-    return this.db.withTenantTx(consultorioId, async (client) => {
+    return this.conTraducirErroresInventario(() =>
+      this.db.withTenantTx(consultorioId, async (client) => {
       // FOR UPDATE bloquea la fila de la cita durante la transacción para evitar
       // transiciones concurrentes contradictorias; version + 1 mantiene trazabilidad optimista.
       const current = await client.query<{
         id: string;
         codigo: string;
         estado: string;
+        servicioId: string;
+        tipoServicio: string;
       }>(
-        'SELECT id, codigo, estado FROM citas WHERE id = $1 FOR UPDATE',
+        `SELECT
+           c.id,
+           c.codigo,
+           c.estado,
+           c.servicio_id AS "servicioId",
+           s.tipo AS "tipoServicio"
+         FROM citas c
+         JOIN servicios s
+           ON s.consultorio_id = c.consultorio_id
+          AND s.id = c.servicio_id
+         WHERE c.id = $1
+         FOR UPDATE OF c, s`,
         [citaId],
       );
 
@@ -261,6 +294,48 @@ export class CitasService {
           code: 'INVALID_STATE_TRANSITION',
           message: `No se puede cambiar una cita en estado ${cita.estado} a ${estado.estado}.`,
         });
+      }
+
+      if (
+        estado.estado === 'COMPLETADA' &&
+        cita.tipoServicio === 'PROCEDIMIENTO' &&
+        cita.estado !== 'RESERVADA' &&
+        cita.estado !== 'COMPLETADA'
+      ) {
+        throw new ConflictException({
+          code: 'PROCEDIMIENTO_NO_RESERVADO',
+          message: 'No se puede completar un procedimiento que no tiene una reserva confirmada de stock.',
+        });
+      }
+
+      if (cita.tipoServicio === 'PROCEDIMIENTO') {
+        if (estado.estado === 'RESERVADA') {
+          // La operación es idempotente si la cita ya tenía una reserva activa.
+          await this.gestionarStockCita.reservar(
+            client,
+            consultorioId,
+            cita.id,
+            cita.servicioId,
+          );
+        } else if (
+          estado.estado === 'COMPLETADA' &&
+          cita.estado !== 'COMPLETADA'
+        ) {
+          await this.gestionarStockCita.completar(
+            client,
+            consultorioId,
+            cita.id,
+          );
+        } else if (
+          estado.estado === 'CANCELADA' &&
+          cita.estado === 'RESERVADA'
+        ) {
+          await this.gestionarStockCita.liberar(
+            client,
+            consultorioId,
+            cita.id,
+          );
+        }
       }
 
       try {
@@ -296,6 +371,24 @@ export class CitasService {
         }
         throw error;
       }
-    });
+      }),
+    );
+  }
+
+  private async conTraducirErroresInventario<T>(
+    operacion: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await operacion();
+    } catch (error) {
+      if (error instanceof ErrorDominioInventario) {
+        throw new ConflictException({
+          code: error.codigo,
+          message: error.message,
+          ...error.detalles,
+        });
+      }
+      throw error;
+    }
   }
 }
