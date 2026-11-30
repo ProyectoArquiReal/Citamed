@@ -9,7 +9,8 @@ import type {
   Especialista,
   Servicio,
 } from '../types/agenda';
-import { citasMock } from '../mocks/citas';
+import { ESPECIALISTAS_MOCK, SERVICIOS_MOCK } from '../mocks/agendaMock';
+import { citasMock, crearCitaMock } from '../mocks/citas';
 import { fechaLocal } from '../utils/fechas';
 
 // Modo datos de prueba para /agenda mientras el backend (ACM-6 / PR #8) no esté desplegado.
@@ -66,11 +67,21 @@ export const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Se usa /servicios en lugar de /api/servicios porque la instancia `api` ya tiene `/api` en su baseURL.
 export async function listarServicios(): Promise<Servicio[]> {
+  if (USANDO_MOCKS) {
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    return SERVICIOS_MOCK;
+  }
+
   const response = await api.get<ApiDataResponse<Servicio[]>>('/servicios');
   return response.data.data;
 }
 
 export async function listarEspecialistas(): Promise<Especialista[]> {
+  if (USANDO_MOCKS) {
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    return ESPECIALISTAS_MOCK;
+  }
+
   const response = await api.get<ApiDataResponse<Especialista[]>>('/especialistas');
   return response.data.data;
 }
@@ -91,6 +102,12 @@ export async function listarCitasPorFecha(fecha: string): Promise<CitaResumen[]>
 }
 
 export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen> {
+  if (USANDO_MOCKS) {
+    await esperar(500);
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    return crearCitaMock(payload);
+  }
+
   try {
     const response = await api.post<ApiDataResponse<CitaResumen>>('/citas', payload);
     return response.data.data;

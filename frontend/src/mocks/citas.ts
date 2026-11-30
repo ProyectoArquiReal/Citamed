@@ -1,4 +1,5 @@
-import type { CitaResumen } from "../types/agenda";
+import type { CitaResumen, CrearCitaRequest } from "../types/agenda";
+import { ESPECIALISTAS_MOCK, SERVICIOS_MOCK } from "./agendaMock";
 import { construirFechaInicioIso, hoy, sumarDias } from "../utils/fechas";
 
 // Datos de prueba con la forma EXACTA del contrato oficial (00 — Contexto Maestro, §1.3):
@@ -61,3 +62,31 @@ export const citasMock: CitaResumen[] = [
   cita(MANANA, "08:30", 60, "Ricardo Benítez", "+593967778899", ENDODONCIA, DRA_MORALES),
   cita(MANANA, "12:00", 30, "Daniela Pozo", "+593970001122", CONTROL, DR_RUIZ),
 ];
+
+export function crearCitaMock(payload: CrearCitaRequest): CitaResumen {
+  const servicio = SERVICIOS_MOCK.find((item) => item.id === payload.servicioId);
+  const especialista = ESPECIALISTAS_MOCK.find((item) => item.id === payload.especialistaId);
+  const [fecha, fechaHora] = payload.fechaInicio.split("T");
+  const hora = fechaHora?.slice(0, 5);
+
+  if (!servicio || !especialista || !fecha || !hora) {
+    throw new Error("No se pudo crear la cita con los datos mock seleccionados.");
+  }
+
+  const creada = cita(
+    fecha,
+    hora,
+    servicio.duracionMinutos,
+    payload.pacienteNombre,
+    payload.pacienteTelefono,
+    servicio,
+    especialista,
+  );
+  const citaConDocumento = {
+    ...creada,
+    pacienteDocumento: payload.pacienteDocumento ?? null,
+  };
+
+  citasMock.push(citaConDocumento);
+  return citaConDocumento;
+}

@@ -1,6 +1,35 @@
-import type { Insumo } from "../types/inventario";
+import type { Insumo, RecetaItem } from "../types/inventario";
 
 export type NivelStock = "CRITICO" | "BAJO" | "OK";
+export type EstadoDisponibilidadReceta = "DISPONIBLE" | "INSUFICIENTE" | "NO_VERIFICADO";
+
+export function evaluarDisponibilidadReceta(
+  receta: RecetaItem[],
+  insumos: Insumo[],
+): EstadoDisponibilidadReceta {
+  if (receta.length === 0) return "NO_VERIFICADO";
+
+  const insumosPorId = new Map(insumos.map((insumo) => [insumo.id, insumo]));
+  let stockSuficiente = true;
+
+  for (const item of receta) {
+    const insumo = insumosPorId.get(item.insumoId);
+    if (
+      !insumo ||
+      !Number.isFinite(insumo.stockDisponibleReal) ||
+      !Number.isFinite(item.cantidadRequerida) ||
+      item.cantidadRequerida <= 0
+    ) {
+      return "NO_VERIFICADO";
+    }
+
+    if (insumo.stockDisponibleReal < item.cantidadRequerida) {
+      stockSuficiente = false;
+    }
+  }
+
+  return stockSuficiente ? "DISPONIBLE" : "INSUFICIENTE";
+}
 
 // Margen del amarillo: hasta 50 % por encima del mínimo (ej. mínimo 6 → amarillo de 6 a 9).
 const MARGEN_STOCK_BAJO = 1.5;

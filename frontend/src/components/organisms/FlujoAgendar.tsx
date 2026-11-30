@@ -4,12 +4,10 @@ import {
   crearCita,
   listarEspecialistas,
   listarServicios,
+  USANDO_MOCKS,
 } from '../../services/citasService';
-import {
-  ESPECIALISTAS_MOCK,
-  FRANJAS_HORARIAS_MOCK,
-  SERVICIOS_MOCK,
-} from '../../mocks/agendaMock';
+import { listarInsumos, obtenerReceta } from '../../services/inventarioService';
+import { FRANJAS_HORARIAS_MOCK } from '../../mocks/agendaMock';
 import type {
   CitaResumen,
   Especialista,
@@ -20,17 +18,46 @@ import {
   formatearFechaCorta,
   obtenerFechasProximosDias,
 } from '../../utils/fechas';
+import {
+  evaluarDisponibilidadReceta,
+  type EstadoDisponibilidadReceta,
+} from '../../utils/stock';
+import TarjetaComprobanteCita from './TarjetaComprobanteCita';
 
 type PasoFlujo = 1 | 2 | 3;
+type EstadoStockServicio =
+  | 'SIN_INSUMOS'
+  | 'VERIFICANDO'
+  | EstadoDisponibilidadReceta;
+
+const ETIQUETAS_STOCK: Record<EstadoStockServicio, string> = {
+  SIN_INSUMOS: 'Sin insumos',
+  VERIFICANDO: 'Verificando stock...',
+  DISPONIBLE: 'Stock disponible',
+  INSUFICIENTE: 'Stock insuficiente',
+  NO_VERIFICADO: 'Stock no verificado',
+};
+
+const CLASES_STOCK: Record<EstadoStockServicio, string> = {
+  SIN_INSUMOS: 'text-slate-400',
+  VERIFICANDO: 'text-slate-400',
+  DISPONIBLE: 'font-medium text-emerald-700',
+  INSUFICIENTE: 'font-medium text-red-700',
+  NO_VERIFICADO: 'font-medium text-amber-700',
+};
+
+const DIRECCION_CONSULTORIO_MOCK = 'Dirección de prueba, Quito, Ecuador';
 
 export default function FlujoAgendar() {
   const [pasoActual, setPasoActual] = useState<PasoFlujo>(1);
 
-  // Catálogos (consumidos desde API con fallback a mocks mientras se integra el backend).
-  const [servicios, setServicios] = useState<Servicio[]>(SERVICIOS_MOCK);
-  const [especialistas, setEspecialistas] = useState<Especialista[]>(ESPECIALISTAS_MOCK);
+  // El servicio selecciona la API real o los mocks según VITE_USE_MOCKS.
+  const [servicios, setServicios] = useState<Servicio[]>([]);
+  const [especialistas, setEspecialistas] = useState<Especialista[]>([]);
   const [cargandoCatalogos, setCargandoCatalogos] = useState(true);
-  const [usandoMocks, setUsandoMocks] = useState(false);
+  const [stockPorServicio, setStockPorServicio] = useState<
+    Record<string, EstadoStockServicio>
+  >({});
 
   // Estado seleccionado en los 3 pasos.
   const [servicioSeleccionado, setServicioSeleccionado] = useState<Servicio | null>(null);
@@ -53,6 +80,47 @@ export default function FlujoAgendar() {
   useEffect(() => {
     let activo = true;
 
+    async function cargarDisponibilidadStock(dataServicios: Servicio[]) {
+      const procedimientos = dataServicios.filter(
+        (servicio) => servicio.tipo === 'PROCEDIMIENTO',
+      );
+      const estadosIniciales: Record<string, EstadoStockServicio> = {};
+
+      dataServicios.forEach((servicio) => {
+        estadosIniciales[servicio.id] =
+          servicio.tipo === 'VALORACION' ? 'SIN_INSUMOS' : 'VERIFICANDO';
+      });
+      setStockPorServicio(estadosIniciales);
+
+      if (procedimientos.length === 0) return;
+
+      try {
+        const insumos = await listarInsumos();
+        const recetas = await Promise.all(
+          procedimientos.map((servicio) => obtenerReceta(servicio.id)),
+        );
+
+        if (!activo) return;
+
+        const estadosActualizados = { ...estadosIniciales };
+        procedimientos.forEach((servicio, indice) => {
+          estadosActualizados[servicio.id] = evaluarDisponibilidadReceta(
+            recetas[indice],
+            insumos,
+          );
+        });
+        setStockPorServicio(estadosActualizados);
+      } catch {
+        if (!activo) return;
+
+        const estadosActualizados = { ...estadosIniciales };
+        procedimientos.forEach((servicio) => {
+          estadosActualizados[servicio.id] = 'NO_VERIFICADO';
+        });
+        setStockPorServicio(estadosActualizados);
+      }
+    }
+
     async function cargarCatalogos() {
       setCargandoCatalogos(true);
       try {
@@ -62,15 +130,15 @@ export default function FlujoAgendar() {
         ]);
 
         if (!activo) return;
-        if (dataServicios.length > 0) setServicios(dataServicios);
-        if (dataEspecialistas.length > 0) setEspecialistas(dataEspecialistas);
-        setUsandoMocks(false);
+        setServicios(dataServicios);
+        setEspecialistas(dataEspecialistas);
+        await cargarDisponibilidadStock(dataServicios);
       } catch {
-        // Si el backend aún no está disponible, se mantiene el contrato mock para avanzar con el flujo.
         if (!activo) return;
-        setServicios(SERVICIOS_MOCK);
-        setEspecialistas(ESPECIALISTAS_MOCK);
-        setUsandoMocks(true);
+        setServicios([]);
+        setEspecialistas([]);
+        setStockPorServicio({});
+        setErrorMensaje('No se pudieron cargar los servicios y especialistas. Verifica la conexión con el servidor.');
       } finally {
         if (activo) setCargandoCatalogos(false);
       }
@@ -83,7 +151,14 @@ export default function FlujoAgendar() {
     };
   }, []);
 
-  const puedeAvanzarPaso1 = Boolean(servicioSeleccionado);
+  const estadoStockSeleccionado = servicioSeleccionado
+    ? stockPorServicio[servicioSeleccionado.id] ??
+      (servicioSeleccionado.tipo === 'VALORACION' ? 'SIN_INSUMOS' : 'VERIFICANDO')
+    : null;
+  const puedeAvanzarPaso1 =
+    Boolean(servicioSeleccionado) &&
+    estadoStockSeleccionado !== 'INSUFICIENTE' &&
+    estadoStockSeleccionado !== 'VERIFICANDO';
   const puedeAvanzarPaso2 = Boolean(
     especialistaSeleccionado && fechaSeleccionada && franjaSeleccionada
   );
@@ -96,6 +171,11 @@ export default function FlujoAgendar() {
 
     if (!servicioSeleccionado || !especialistaSeleccionado || !fechaSeleccionada || !franjaSeleccionada) {
       setErrorMensaje('Completa todos los pasos previos antes de confirmar la cita.');
+      return;
+    }
+
+    if (stockPorServicio[servicioSeleccionado.id] === 'INSUFICIENTE') {
+      setErrorMensaje('No se puede agendar este procedimiento porque el stock disponible es insuficiente.');
       return;
     }
 
@@ -118,31 +198,8 @@ export default function FlujoAgendar() {
       const creada = await crearCita(payload);
       setCitaConfirmada(creada);
     } catch (error) {
-      // Si el backend devuelve 409 Conflict (solapamiento o stock insuficiente), se muestra al usuario.
       if (error instanceof ConflictoAgendaError) {
         setErrorMensaje(error.message);
-      } else if (usandoMocks) {
-        // Simulación local cuando aún no está conectado el endpoint POST /citas.
-        const simulada: CitaResumen = {
-          id: crypto.randomUUID ? crypto.randomUUID() : `cita-${Date.now()}`,
-          codigo: 'CITA-SIM-01',
-          fechaInicio: payload.fechaInicio,
-          fechaFin: payload.fechaInicio,
-          pacienteNombre: payload.pacienteNombre,
-          pacienteTelefono: payload.pacienteTelefono,
-          pacienteDocumento: payload.pacienteDocumento ?? null,
-          estado: 'RESERVADA',
-          servicio: {
-            id: servicioSeleccionado.id,
-            nombre: servicioSeleccionado.nombre,
-            tipo: servicioSeleccionado.tipo,
-          },
-          especialista: {
-            id: especialistaSeleccionado.id,
-            nombreCompleto: especialistaSeleccionado.nombreCompleto,
-          },
-        };
-        setCitaConfirmada(simulada);
       } else {
         setErrorMensaje('No se pudo registrar la cita. Verifica la conexión con el servidor.');
       }
@@ -165,40 +222,11 @@ export default function FlujoAgendar() {
 
   if (citaConfirmada) {
     return (
-      <section className="mx-auto max-w-2xl rounded-xl border border-emerald-200 bg-emerald-50/60 p-6 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-          Cita registrada ({citaConfirmada.codigo})
-        </p>
-        <h2 className="mt-1 text-xl font-bold text-slate-900">
-          Solicitud de cita confirmada
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Estado actual: <strong>{citaConfirmada.estado}</strong>
-        </p>
-
-        <dl className="mt-4 grid grid-cols-1 gap-3 rounded-lg bg-white p-4 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-slate-500">Servicio</dt>
-            <dd className="font-medium text-slate-900">{citaConfirmada.servicio.nombre}</dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Especialista</dt>
-            <dd className="font-medium text-slate-900">
-              {citaConfirmada.especialista.nombreCompleto}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Fecha y hora (ISO)</dt>
-            <dd className="font-medium text-slate-900">{citaConfirmada.fechaInicio}</dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Paciente</dt>
-            <dd className="font-medium text-slate-900">
-              {citaConfirmada.pacienteNombre} · {citaConfirmada.pacienteTelefono}
-            </dd>
-          </div>
-        </dl>
-
+      <div className="mx-auto max-w-2xl">
+        <TarjetaComprobanteCita
+          cita={citaConfirmada}
+          direccionConsultorio={DIRECCION_CONSULTORIO_MOCK}
+        />
         <button
           type="button"
           onClick={reiniciarFlujo}
@@ -206,7 +234,7 @@ export default function FlujoAgendar() {
         >
           Agendar otra cita
         </button>
-      </section>
+      </div>
     );
   }
 
@@ -219,7 +247,7 @@ export default function FlujoAgendar() {
             Flujo guiado en 3 pasos: servicio, agenda y datos del paciente.
           </p>
         </div>
-        {usandoMocks && (
+        {USANDO_MOCKS && (
           <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800">
             Modo prueba (mocks de contrato)
           </span>
@@ -280,6 +308,9 @@ export default function FlujoAgendar() {
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               {servicios.map((srv) => {
                 const seleccionado = servicioSeleccionado?.id === srv.id;
+                const estadoStock =
+                  stockPorServicio[srv.id] ??
+                  (srv.tipo === 'VALORACION' ? 'SIN_INSUMOS' : 'VERIFICANDO');
                 return (
                   <button
                     key={srv.id}
@@ -315,9 +346,9 @@ export default function FlujoAgendar() {
                       {/* Espacio reservado para el indicador de stock/insumos de v0.2.0 */}
                       <div
                         data-slot="stock-indicator-v02"
-                        className="min-h-[18px] text-[11px] text-slate-400"
+                        className={`min-h-[18px] text-[11px] ${CLASES_STOCK[estadoStock]}`}
                       >
-                        {srv.requiereInsumos ? 'Requiere insumos (v0.2.0)' : 'Sin insumos'}
+                        {ETIQUETAS_STOCK[estadoStock]}
                       </div>
                     </div>
                   </button>
@@ -398,23 +429,29 @@ export default function FlujoAgendar() {
               Franja horaria disponible
             </label>
             <div className="mt-2 flex flex-wrap gap-2">
-              {FRANJAS_HORARIAS_MOCK.map((hora) => {
-                const activa = franjaSeleccionada === hora;
-                return (
-                  <button
-                    key={hora}
-                    type="button"
-                    onClick={() => setFranjaSeleccionada(hora)}
-                    className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
-                      activa
-                        ? 'border-blue-600 bg-blue-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {hora}
-                  </button>
-                );
-              })}
+              {USANDO_MOCKS ? (
+                FRANJAS_HORARIAS_MOCK.map((hora) => {
+                  const activa = franjaSeleccionada === hora;
+                  return (
+                    <button
+                      key={hora}
+                      type="button"
+                      onClick={() => setFranjaSeleccionada(hora)}
+                      className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
+                        activa
+                          ? 'border-blue-600 bg-blue-600 text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {hora}
+                    </button>
+                  );
+                })
+              ) : (
+                <p role="status" className="text-sm text-slate-500">
+                  La disponibilidad real aún no está integrada; no se pueden seleccionar franjas.
+                </p>
+              )}
             </div>
           </div>
 

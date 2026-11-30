@@ -25,6 +25,10 @@ export async function login(credentials: LoginRequest): Promise<AuthSession> {
 // Solo para el modo de datos de prueba (VITE_USE_MOCKS === 'true'): genera un token falso
 // que el backend real rechazaría con 401.
 export function loginDemo(email: string, role: UserRole): AuthSession {
+  if (import.meta.env.VITE_USE_MOCKS !== 'true') {
+    throw new Error('El inicio de sesión demo requiere VITE_USE_MOCKS=true.');
+  }
+
   const session: AuthSession = {
     token: `demo-token-${role.toLowerCase()}-${Date.now()}`,
     role,
