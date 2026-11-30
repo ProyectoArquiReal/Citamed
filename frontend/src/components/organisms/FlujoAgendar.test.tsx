@@ -6,6 +6,7 @@ import FlujoAgendar from './FlujoAgendar';
 import {
   ConflictoAgendaError,
   crearCita,
+  listarCitasPorFecha,
   listarEspecialistas,
   listarServicios,
 } from '../../services/citasService';
@@ -20,6 +21,7 @@ vi.mock('../../services/citasService', () => ({
     }
   },
   crearCita: vi.fn(),
+  listarCitasPorFecha: vi.fn(),
   listarEspecialistas: vi.fn(),
   listarServicios: vi.fn(),
 }));
@@ -58,6 +60,7 @@ afterEach(cleanup);
 beforeEach(() => {
   vi.mocked(listarServicios).mockResolvedValue(SERVICIOS_MOCK);
   vi.mocked(listarEspecialistas).mockResolvedValue(ESPECIALISTAS_MOCK);
+  vi.mocked(listarCitasPorFecha).mockResolvedValue([]);
   vi.mocked(crearCita).mockResolvedValue(citaConfirmada);
 });
 
@@ -65,11 +68,13 @@ async function avanzarHastaDatosDelPaciente(user: ReturnType<typeof userEvent.se
   await user.click(
     await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
   );
-  await user.click(screen.getByRole('button', { name: 'Continuar al paso 2' }));
+  await user.click(screen.getByRole('button', { name: 'Continuar' }));
   await user.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
   await user.click(screen.getByRole('button', { name: '02/12/2026' }));
-  await user.click(screen.getByRole('button', { name: '09:30' }));
-  await user.click(screen.getByRole('button', { name: 'Continuar al paso 3' }));
+  const botonHora = screen.getByRole('button', { name: '09:30' });
+  await waitFor(() => expect(botonHora).toBeEnabled());
+  await user.click(botonHora);
+  await user.click(screen.getByRole('button', { name: 'Continuar' }));
 }
 
 async function enviarDatosDelPaciente(
@@ -92,7 +97,7 @@ describe('FlujoAgendar', () => {
     await avanzarHastaDatosDelPaciente(user);
     await enviarDatosDelPaciente(user, '1712345678');
 
-    await screen.findByRole('heading', { name: 'Solicitud de cita confirmada' });
+    await screen.findByRole('heading', { name: 'CITA-001' });
     expect(crearCita).toHaveBeenCalledWith({
       fechaInicio: '2026-12-02T09:30:00-05:00',
       pacienteNombre: 'Ana Pérez',
@@ -101,7 +106,7 @@ describe('FlujoAgendar', () => {
       servicioId: 'srv-001',
       especialistaId: 'esp-001',
     });
-    expect(screen.getByText(/Cita registrada \(CITA-001\)/)).toBeInTheDocument();
+    expect(screen.getByText('Comprobante de cita')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Agendar otra cita' }));
     expect(await screen.findByRole('heading', { name: /Paso 1: Selecciona/ })).toBeInTheDocument();
@@ -119,7 +124,7 @@ describe('FlujoAgendar', () => {
     await avanzarHastaDatosDelPaciente(user);
     await enviarDatosDelPaciente(user);
 
-    expect(await screen.findByRole('heading', { name: 'Solicitud de cita confirmada' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'CITA-SIM-01' })).toBeInTheDocument();
     expect(crearCita).toHaveBeenCalledWith(
       expect.not.objectContaining({ pacienteDocumento: expect.anything() }),
     );
@@ -134,7 +139,7 @@ describe('FlujoAgendar', () => {
     await enviarDatosDelPaciente(user);
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Stock insuficiente');
-    expect(screen.queryByRole('heading', { name: 'Solicitud de cita confirmada' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Comprobante de cita')).not.toBeInTheDocument();
   });
 
   it('muestra un error genérico si falla el registro fuera del modo de prueba', async () => {
@@ -166,10 +171,10 @@ describe('FlujoAgendar', () => {
     render(<FlujoAgendar />);
     await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ });
     await user.click(screen.getByRole('button', { name: /Valoración Odontológica Inicial/ }));
-    await user.click(screen.getByRole('button', { name: 'Continuar al paso 2' }));
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
 
     expect(screen.getByText('Especialista')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Continuar al paso 3' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: '3. Paciente' }));
     expect(screen.queryByLabelText('Nombre completo *')).not.toBeInTheDocument();
   });
@@ -193,11 +198,13 @@ describe('FlujoAgendar', () => {
     render(<FlujoAgendar />);
     await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ });
     fireEvent.click(screen.getByRole('button', { name: /Valoración Odontológica Inicial/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Continuar al paso 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
     fireEvent.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
     fireEvent.click(screen.getByRole('button', { name: '02/12/2026' }));
-    fireEvent.click(screen.getByRole('button', { name: '09:30' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Continuar al paso 3' }));
+    const botonHora = screen.getByRole('button', { name: '09:30' });
+    await waitFor(() => expect(botonHora).toBeEnabled());
+    fireEvent.click(botonHora);
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
 
     const submitButton = screen.getByRole('button', { name: 'Confirmar cita' });
     const form = submitButton.closest('form');
