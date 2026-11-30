@@ -10,6 +10,9 @@ import {
   FRANJAS_HORARIAS_MOCK,
   SERVICIOS_MOCK,
 } from '../../mocks/agendaMock';
+import TarjetaComprobanteCita, {
+  DIRECCION_CONSULTORIO_MOCK,
+} from './TarjetaComprobanteCita';
 import type {
   CitaResumen,
   Especialista,
@@ -165,40 +168,11 @@ export default function FlujoAgendar() {
 
   if (citaConfirmada) {
     return (
-      <section className="mx-auto max-w-2xl rounded-xl border border-emerald-200 bg-emerald-50/60 p-6 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-          Cita registrada ({citaConfirmada.codigo})
-        </p>
-        <h2 className="mt-1 text-xl font-bold text-slate-900">
-          Solicitud de cita confirmada
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Estado actual: <strong>{citaConfirmada.estado}</strong>
-        </p>
-
-        <dl className="mt-4 grid grid-cols-1 gap-3 rounded-lg bg-white p-4 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-slate-500">Servicio</dt>
-            <dd className="font-medium text-slate-900">{citaConfirmada.servicio.nombre}</dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Especialista</dt>
-            <dd className="font-medium text-slate-900">
-              {citaConfirmada.especialista.nombreCompleto}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Fecha y hora (ISO)</dt>
-            <dd className="font-medium text-slate-900">{citaConfirmada.fechaInicio}</dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Paciente</dt>
-            <dd className="font-medium text-slate-900">
-              {citaConfirmada.pacienteNombre} · {citaConfirmada.pacienteTelefono}
-            </dd>
-          </div>
-        </dl>
-
+      <div className="mx-auto max-w-2xl">
+        <TarjetaComprobanteCita
+          cita={citaConfirmada}
+          direccionConsultorio={DIRECCION_CONSULTORIO_MOCK}
+        />
         <button
           type="button"
           onClick={reiniciarFlujo}
@@ -206,7 +180,7 @@ export default function FlujoAgendar() {
         >
           Agendar otra cita
         </button>
-      </section>
+      </div>
     );
   }
 

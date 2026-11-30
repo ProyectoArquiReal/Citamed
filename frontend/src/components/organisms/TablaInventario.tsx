@@ -48,7 +48,8 @@ export default function TablaInventario({ insumos, onReponer }: Props) {
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums">{i.stockFisico}</td>
                 <td className="px-4 py-3 text-right tabular-nums text-slate-500">{i.stockComprometido}</td>
-                <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{i.stockDisponibleReal}</td>
+                {/* data-campo: selector estable para las pruebas E2E (ACM-26) */}
+                <td data-campo="disponible" className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{i.stockDisponibleReal}</td>
                 <td className="px-4 py-3 text-right tabular-nums text-slate-500">{i.stockMinimo}</td>
                 <td className="px-4 py-3">
                   <SemaforoStock insumo={i} />

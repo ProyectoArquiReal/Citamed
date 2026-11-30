@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { CalendarDays, CalendarPlus, Package } from "lucide-react";
 import { getSession } from "../services/authService";
+import { INVENTARIO_HABILITADO } from "../constants/funciones";
 
 // Vista de bienvenida / resumen operativo (T3.1 - ACM-10)
 export default function Inicio() {
@@ -28,11 +29,13 @@ export default function Inicio() {
           <p className="text-sm text-slate-500">Revisa y gestiona las citas de hoy.</p>
         </Link>
 
-        <Link to="/inventario" className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-clinica-500">
-          <Package className="mb-3 h-8 w-8 text-clinica-600" />
-          <h2 className="font-semibold">Inventario y recetas</h2>
-          <p className="text-sm text-slate-500">Controla el stock crítico y repón la bodega.</p>
-        </Link>
+        {INVENTARIO_HABILITADO && (
+          <Link to="/inventario" className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-clinica-500">
+            <Package className="mb-3 h-8 w-8 text-clinica-600" />
+            <h2 className="font-semibold">Inventario y recetas</h2>
+            <p className="text-sm text-slate-500">Controla el stock crítico y repón la bodega.</p>
+          </Link>
+        )}
       </div>
     </div>
   );

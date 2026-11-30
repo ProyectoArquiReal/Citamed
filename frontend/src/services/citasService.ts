@@ -4,6 +4,7 @@ import type {
   ApiDataResponse,
   CambiarEstadoCitaRequest,
   CambiarEstadoCitaResponse,
+  CitaCreada,
   CitaResumen,
   CrearCitaRequest,
   Especialista,
@@ -30,6 +31,16 @@ export class ConflictoAgendaError extends Error {
   }
 }
 
+// La reserva NO se guardó por un motivo distinto a un choque de horario (sin conexión, sesión vencida,
+// datos inválidos...). Hereda de ConflictoAgendaError porque es el error que /agendar muestra al usuario
+// tal cual: así nunca se confunde con una confirmación (antes aparecía una cita simulada que no existía).
+export class ReservaNoRegistradaError extends ConflictoAgendaError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ReservaNoRegistradaError';
+  }
+}
+
 // Error con código HTTP simulado, para que el mock se comporte igual que la API real.
 export class ErrorMock extends Error {
   readonly status: number;
@@ -41,12 +52,15 @@ export class ErrorMock extends Error {
 }
 
 // Traduce cualquier error (axios, 409 de dominio o mock) a un mensaje entendible para recepción.
-export function mensajeDeError(error: unknown): string {
+// `mensajes` permite que cada pantalla personalice un código (ej. 404 en /inventario).
+export function mensajeDeError(error: unknown, mensajes: Partial<Record<number, string>> = {}): string {
   let status: number | undefined;
   if (axios.isAxiosError(error)) status = error.response?.status;
   else if (error instanceof ConflictoAgendaError || error instanceof ErrorMock) status = error.status;
 
   if (status === undefined) return 'No se pudo conectar con el servidor. Revisa tu conexión.';
+  const personalizado = mensajes[status];
+  if (personalizado) return personalizado;
   if (status === 401) return 'Tu sesión expiró. Vuelve a iniciar sesión.';
   if (status === 403) return 'No tienes permiso para hacer esta acción.';
   if (status === 404) return 'La cita ya no existe.';
@@ -90,10 +104,47 @@ export async function listarCitasPorFecha(fecha: string): Promise<CitaResumen[]>
   return response.data.data;
 }
 
-export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen> {
+// POST /api/citas hoy devuelve servicioId/especialistaId, pero el comprobante necesita los objetos
+// `servicio` y `especialista` del contrato (§1.3). GET /citas sí los trae, así que se relee la cita.
+// Cuando el backend complete la respuesta del POST, la primera línea evita la consulta extra.
+async function completarCita(creada: CitaCreada, payload: CrearCitaRequest): Promise<CitaResumen> {
+  if (creada.servicio && creada.especialista) return creada as CitaResumen;
   try {
-    const response = await api.post<ApiDataResponse<CitaResumen>>('/citas', payload);
-    return response.data.data;
+    const delDia = await listarCitasPorFecha(fechaLocal(creada.fechaInicio));
+    const completa = delDia.find((c) => c.id === creada.id);
+    if (completa) return completa;
+  } catch {
+    // La cita YA está guardada: si falla solo la relectura, se confirma igual con los datos disponibles.
+  }
+  return {
+    ...creada,
+    servicio: { id: payload.servicioId, nombre: 'Ver detalle en la agenda', tipo: 'VALORACION' },
+    especialista: { id: payload.especialistaId, nombreCompleto: 'Ver detalle en la agenda' },
+  };
+}
+
+// Motivo entendible por el que no se registró la reserva.
+function motivoReservaNoRegistrada(error: unknown): string {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  // Sin respuesta no se sabe si el servidor alcanzó a guardarla: se pide revisar antes de repetir.
+  if (status === undefined) {
+    return 'No se pudo conectar con el servidor. Revisa la agenda de ese día antes de intentarlo otra vez.';
+  }
+  const datos: unknown = axios.isAxiosError(error) ? error.response?.data : undefined;
+  if (
+    (status === 400 || status === 404 || status === 422) &&
+    typeof datos === 'object' && datos !== null && 'message' in datos && typeof datos.message === 'string'
+  ) {
+    return `No se registró la cita: ${datos.message}`;
+  }
+  return `No se registró la cita. ${mensajeDeError(error)}`;
+}
+
+export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen> {
+  let creada: CitaCreada;
+  try {
+    const response = await api.post<ApiDataResponse<CitaCreada>>('/citas', payload);
+    creada = response.data.data;
   } catch (error) {
     // El backend responde 409 Conflict ante solapamiento de agenda (EXCLUDE USING gist) o stock insuficiente.
     if (axios.isAxiosError(error) && error.response?.status === 409) {
@@ -108,8 +159,11 @@ export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen>
       throw new ConflictoAgendaError(backendMessage);
     }
 
+    // Con la API real un fallo siempre se muestra como fallo. Solo el modo de prueba puede simular la cita.
+    if (!USANDO_MOCKS) throw new ReservaNoRegistradaError(motivoReservaNoRegistrada(error));
     throw error;
   }
+  return completarCita(creada, payload);
 }
 
 // PATCH /api/citas/:id/estado → { data: { id, codigo, estado, updatedAt } }  (T3.3 - ACM-12)

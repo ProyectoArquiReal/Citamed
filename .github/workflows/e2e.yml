@@ -1,0 +1,77 @@
+# ============================================================================
+# E2E — Pruebas automatizadas en navegador con Playwright (ACM-26, Tema Grupo 4)
+#
+# - humo:          en cada PR/push del frontend. Sin backend (datos de prueba del contrato).
+# - flujo-critico: Bloqueo Preventivo de stock contra el entorno desplegado. Se lanza a mano
+#                  (workflow_dispatch) cuando el backend de inventario (ACM-19) está en línea.
+# Evidencia: videos, capturas y reporte HTML se publican como artefactos descargables.
+# ============================================================================
+name: E2E — Playwright
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths: ['frontend/**', '.github/workflows/e2e.yml']
+  push:
+    branches: [develop]
+    paths: ['frontend/**', '.github/workflows/e2e.yml']
+  workflow_dispatch:
+    inputs:
+      ejecutar_flujo_critico:
+        description: 'Ejecutar también el flujo crítico contra E2E_BASE_URL (requiere backend con ACM-19)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22 con caché de npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias exactas (npm ci)
+        run: npm ci
+
+      - name: Instalar navegador Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Suite de humo (login, agenda e inventario)
+        run: npm run test:e2e:humo
+
+      - name: Flujo crítico de stock (Bloqueo Preventivo)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.ejecutar_flujo_critico }}
+        env:
+          # Secretos del repositorio: nunca se escriben en el código.
+          E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: npm run test:e2e:critico
+
+      - name: Publicar evidencia (reporte HTML, videos y capturas)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-e2e-playwright
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 14

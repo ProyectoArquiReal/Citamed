@@ -41,6 +41,10 @@ export interface CitaResumen {
   especialista: Pick<Especialista, 'id' | 'nombreCompleto'>;
 }
 
+// Respuesta de POST /api/citas: `servicio` y `especialista` pueden faltar (ver completarCita).
+export type CitaCreada = Omit<CitaResumen, 'servicio' | 'especialista'> &
+  Partial<Pick<CitaResumen, 'servicio' | 'especialista'>>;
+
 export interface ApiDataResponse<T> {
   data: T;
 }

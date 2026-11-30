@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Plus, Save, Trash2 } from "lucide-react";
 import type { Servicio } from "../../types/agenda";
 import type { Insumo, RecetaItem } from "../../types/inventario";
-import { guardarReceta, listarProcedimientos, obtenerReceta } from "../../services/inventarioService";
+import { guardarReceta, listarProcedimientos, obtenerReceta, MENSAJES_INVENTARIO } from "../../services/inventarioService";
 import { mensajeDeError } from "../../services/citasService";
 import Aviso, { type TipoAviso } from "../atoms/Aviso";
 import Esqueleto from "../atoms/Esqueleto";
@@ -36,7 +36,7 @@ export default function EditorReceta({ insumos, puedeEditar }: Props) {
       })
       .catch((e) => {
         if (cancelado) return;
-        setError(mensajeDeError(e));
+        setError(mensajeDeError(e, MENSAJES_INVENTARIO));
         setCargando(false);
       });
     return () => {
@@ -53,7 +53,7 @@ export default function EditorReceta({ insumos, puedeEditar }: Props) {
         if (!cancelado) setItems(receta);
       })
       .catch((e) => {
-        if (!cancelado) setError(mensajeDeError(e));
+        if (!cancelado) setError(mensajeDeError(e, MENSAJES_INVENTARIO));
       })
       .finally(() => {
         if (!cancelado) setCargando(false);
@@ -101,7 +101,7 @@ export default function EditorReceta({ insumos, puedeEditar }: Props) {
       const nombre = procedimientos.find((p) => p.id === servicioId)?.nombre ?? "procedimiento";
       setAviso({ tipo: "ok", texto: `Receta de ${nombre} guardada (${items.length} insumos).` });
     } catch (e) {
-      setAviso({ tipo: "error", texto: mensajeDeError(e) });
+      setAviso({ tipo: "error", texto: mensajeDeError(e, MENSAJES_INVENTARIO) });
     } finally {
       setGuardando(false);
     }

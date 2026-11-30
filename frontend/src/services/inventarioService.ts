@@ -8,6 +8,12 @@ import { ErrorMock, USANDO_MOCKS, esperar, listarServicios } from './citasServic
 // Servicio del contexto `inventario` (T3.5 - ACM-24). Mismo interruptor VITE_USE_MOCKS que /agenda:
 // mientras el backend de inventario (ACM-19) no exista, se trabaja con datos de prueba del contrato.
 
+// Textos propios de /inventario para mensajeDeError (los genéricos hablan de citas).
+export const MENSAJES_INVENTARIO = {
+  404: 'El servicio de inventario todavía no está disponible.',
+  409: 'Otra persona modificó este registro. Actualiza el inventario.',
+};
+
 // Recalcula el saldo como lo hace el backend: Disponible Real = Físico − Comprometido.
 function recalcular(insumo: Insumo): Insumo {
   const stockDisponibleReal = insumo.stockFisico - insumo.stockComprometido;
