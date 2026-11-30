@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { CalendarDays, CalendarPlus, LogOut, Menu, Package, Stethoscope, X } from "lucide-react";
 import { getSession, logout } from "../services/authService";
+import { INVENTARIO_HABILITADO } from "../constants/funciones";
 
 // Layout global (T3.1 - ACM-10): barra de navegación + contenido + pie de página.
 // El /login NO usa este layout.
@@ -9,7 +10,8 @@ import { getSession, logout } from "../services/authService";
 const enlaces = [
   { to: "/agendar", texto: "Agendar", Icono: CalendarPlus },
   { to: "/agenda", texto: "Agenda", Icono: CalendarDays },
-  { to: "/inventario", texto: "Inventario", Icono: Package }, // v0.2.0 (ACM-24)
+  // v0.2.0 (ACM-24): se activa cuando exista el backend de inventario (ACM-19).
+  ...(INVENTARIO_HABILITADO ? [{ to: "/inventario", texto: "Inventario", Icono: Package }] : []),
 ];
 
 function claseEnlace({ isActive }: { isActive: boolean }) {
@@ -28,6 +30,13 @@ function Enlaces({ alHacerClic }: { alHacerClic?: () => void }) {
           {texto}
         </NavLink>
       ))}
+      {!INVENTARIO_HABILITADO && (
+        <span title="Disponible en v0.2.0" className="flex cursor-not-allowed items-center gap-2 px-3 py-2 text-sm text-slate-400">
+          <Package className="h-4 w-4" />
+          Inventario
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">En construcción</span>
+        </span>
+      )}
     </>
   );
 }

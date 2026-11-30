@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ClipboardList, Package, RefreshCw } from "lucide-react";
 import type { Insumo, ReponerInsumoRequest } from "../types/inventario";
-import { listarInsumos, reponerInsumo } from "../services/inventarioService";
+import { listarInsumos, reponerInsumo, MENSAJES_INVENTARIO } from "../services/inventarioService";
 import { mensajeDeError, USANDO_MOCKS } from "../services/citasService";
 import { getSession } from "../services/authService";
 import Aviso, { type TipoAviso } from "../components/atoms/Aviso";
@@ -40,7 +40,7 @@ export default function Inventario() {
         setErrorCarga(null);
       })
       .catch((e) => {
-        if (!cancelado) setErrorCarga(mensajeDeError(e));
+        if (!cancelado) setErrorCarga(mensajeDeError(e, MENSAJES_INVENTARIO));
       })
       .finally(() => {
         if (!cancelado) setCargando(false);
@@ -91,7 +91,7 @@ export default function Inventario() {
       });
     } catch (e) {
       // El error se muestra dentro del formulario para no perder lo escrito.
-      setErrorReposicion(mensajeDeError(e));
+      setErrorReposicion(mensajeDeError(e, MENSAJES_INVENTARIO));
     } finally {
       setGuardando(false);
     }
