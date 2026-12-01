@@ -4,6 +4,7 @@ import type { Insumo, RecetaItem, RecetaProcedimiento, ReponerInsumoRequest } fr
 import { insumosMock, recetasMock } from '../mocks/inventario';
 import { SERVICIOS_MOCK } from '../mocks/agendaMock';
 import { ErrorMock, USANDO_MOCKS, esperar, listarServicios } from './citasService';
+import { esCantidadRecetaValida } from '../utils/stock';
 
 // Servicio del contexto `inventario` (T3.5 - ACM-24). Mismo interruptor VITE_USE_MOCKS que /agenda:
 // mientras el backend de inventario (ACM-19) no exista, se trabaja con datos de prueba del contrato.
@@ -78,8 +79,8 @@ export async function obtenerReceta(servicioId: string): Promise<RecetaItem[]> {
 export async function guardarReceta(servicioId: string, items: RecetaItem[]): Promise<RecetaItem[]> {
   if (USANDO_MOCKS) {
     await esperar(700);
-    if (items.some((i) => !Number.isInteger(i.cantidadRequerida) || i.cantidadRequerida <= 0)) {
-      throw new ErrorMock(422, 'Cada cantidad debe ser un entero mayor a 0');
+    if (items.some((i) => !esCantidadRecetaValida(i.cantidadRequerida))) {
+      throw new ErrorMock(422, 'Cada cantidad debe ser mayor a 0 y tener hasta 3 decimales');
     }
     recetasMock[servicioId] = items.map((i) => ({ ...i }));
     return items;
