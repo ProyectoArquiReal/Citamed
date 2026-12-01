@@ -4,6 +4,7 @@ import type { Insumo, ReponerInsumoRequest } from "../types/inventario";
 import { listarInsumos, reponerInsumo, MENSAJES_INVENTARIO } from "../services/inventarioService";
 import { mensajeDeError, USANDO_MOCKS } from "../services/citasService";
 import { getSession } from "../services/authService";
+import { formatearUnidadMedida } from "../utils/stock";
 import Aviso, { type TipoAviso } from "../components/atoms/Aviso";
 import Esqueleto from "../components/molecules/Esqueleto";
 import PanelMensaje from "../components/molecules/PanelMensaje";
@@ -87,7 +88,7 @@ export default function Inventario() {
       setInsumoAReponer(null);
       setAviso({
         tipo: "ok",
-        texto: `+${payload.cantidad} ${actualizado.unidadMedida.toLowerCase()} de ${actualizado.nombre}. Disponible real: ${actualizado.stockDisponibleReal}.`,
+        texto: `+${payload.cantidad} ${formatearUnidadMedida(actualizado.unidadMedida, payload.cantidad)} de ${actualizado.nombre}. Disponible real: ${actualizado.stockDisponibleReal}.`,
       });
     } catch (e) {
       // El error se muestra dentro del formulario para no perder lo escrito.

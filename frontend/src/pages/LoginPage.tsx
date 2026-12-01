@@ -45,7 +45,7 @@ export function LoginPage() {
   return (
     <div style={styles.container}>
       <div style={styles.card}>
-        <h1 style={styles.title}>Agenda Clínica & Stock</h1>
+        <h1 style={styles.title}>Citamed — Agenda Clínica y Stock</h1>
         <p style={styles.subtitle}>Ingreso de personal autorizado</p>
 
         <form onSubmit={handleSubmit} style={styles.form}>
@@ -84,13 +84,13 @@ export function LoginPage() {
           )}
 
           <button type="submit" disabled={loading} style={styles.button}>
-            {loading ? 'Ingresando...' : 'Iniciar Sesión'}
+            {loading ? 'Ingresando...' : 'Iniciar sesión'}
           </button>
         </form>
 
         {USANDO_MOCKS && (
           <div style={styles.demoBox}>
-            <p style={styles.demoText}>Acceso rápido (Modo prueba sin Backend):</p>
+            <p style={styles.demoText}>Acceso rápido (modo prueba sin servidor):</p>
             <div style={styles.demoButtons}>
               <button
                 type="button"

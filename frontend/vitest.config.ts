@@ -10,7 +10,9 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: [
+        'src/components/organisms/EditorReceta.tsx',
         'src/components/organisms/FlujoAgendar.tsx',
+        'src/services/inventarioService.ts',
         'src/utils/stock.ts',
       ],
       reporter: [['lcov', { projectRoot: '../' }], 'text'],

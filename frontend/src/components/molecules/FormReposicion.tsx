@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Loader2, PackagePlus, X } from "lucide-react";
 import type { Insumo, ReponerInsumoRequest } from "../../types/inventario";
+import { formatearUnidadMedida } from "../../utils/stock";
 
 interface Props {
   insumo: Insumo;
@@ -40,7 +41,7 @@ export default function FormReposicion({ insumo, guardando, error, onGuardar, on
         </div>
 
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          Stock físico actual: <strong>{insumo.stockFisico}</strong> {insumo.unidadMedida.toLowerCase()}
+          Stock físico actual: <strong>{insumo.stockFisico}</strong> {formatearUnidadMedida(insumo.unidadMedida, insumo.stockFisico)}
           {cantidadValida && (
             <>
               {" "}→ quedará en <strong className="text-emerald-700">{insumo.stockFisico + cantidadNumero}</strong>
