@@ -63,7 +63,7 @@ test('Bloqueo Preventivo: última unidad, segundo intento bloqueado y liberació
     await page.goto('/login');
     await page.locator('#email').fill(EMAIL);
     await page.locator('#password').fill(PASSWORD!);
-    await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
+    await page.getByRole('button', { name: /Iniciar sesión/i }).click();
     await expect(page).toHaveURL(/\/agenda$/);
   });
 

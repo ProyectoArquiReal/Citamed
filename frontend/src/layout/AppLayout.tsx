@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { CalendarDays, CalendarPlus, LogOut, Menu, Package, Stethoscope, X } from "lucide-react";
 import { getSession, logout } from "../services/authService";
 import { INVENTARIO_HABILITADO } from "../constants/funciones";
+import { APP_VERSION } from "../constants/version";
 
 // Layout global (T3.1 - ACM-10): barra de navegación + contenido + pie de página.
 // El /login NO usa este layout.
@@ -105,9 +106,9 @@ export default function AppLayout() {
         <Outlet />
       </main>
 
-      {/* ABAJO: pie de página */}
+      {/* ABAJO: pie de página con versión SemVer centralizada */}
       <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-        Agendamiento de Citas Médicas · v0.1.0
+        Agendamiento de Citas Médicas · v{APP_VERSION}
       </footer>
     </div>
   );

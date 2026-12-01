@@ -55,6 +55,11 @@ const CLASES_STOCK: Record<EstadoStockServicio, string> = {
   NO_VERIFICADO: 'font-medium text-amber-700',
 };
 
+const ETIQUETAS_TIPO_SERVICIO: Record<Servicio['tipo'], string> = {
+  VALORACION: 'VALORACIÓN',
+  PROCEDIMIENTO: 'PROCEDIMIENTO',
+};
+
 const INTERVALO_FRANJA_MINUTOS = 30;
 const ESTADOS_QUE_BLOQUEAN_HORARIO = new Set([
   'PENDIENTE_CONFIRMACION',
@@ -491,7 +496,7 @@ export default function FlujoAgendar() {
                           {srv.codigo}
                         </span>
                         <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                          {srv.tipo}
+                          {ETIQUETAS_TIPO_SERVICIO[srv.tipo]}
                         </span>
                       </div>
                       <h3 className="mt-1.5 font-semibold text-slate-900">{srv.nombre}</h3>
@@ -746,7 +751,7 @@ export default function FlujoAgendar() {
                         }`}
                         title={ocupada ? 'Horario ocupado para este especialista' : undefined}
                       >
-                        {hora}{ocupada ? ' · Ocupada' : ''}
+                        {hora}{ocupada ? ' · Ocupado' : ''}
                       </button>
                     );
                   })}

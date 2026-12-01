@@ -38,6 +38,26 @@ export function evaluarDisponibilidadReceta(
   return "DISPONIBLE";
 }
 
+// Pluraliza unidades de medida comunes en español para mantener concordancia gramatical en la UI
+// (ej. "12 cartuchos" en lugar de "12 cartucho"); conserva abreviaturas invariables como ml y g.
+const UNIDADES_INVARIABLES = new Set(["ml", "g", "mg", "kg", "l"]);
+const PLURALES_UNIDAD: Record<string, string> = {
+  unidad: "unidades",
+  kit: "kits",
+  cartucho: "cartuchos",
+  juego: "juegos",
+  frasco: "frascos",
+  caja: "cajas",
+  paquete: "paquetes",
+  jeringa: "jeringas",
+};
+
+export function formatearUnidadMedida(unidad: string, cantidad: number): string {
+  const normalizada = unidad.trim().toLowerCase();
+  if (cantidad === 1 || UNIDADES_INVARIABLES.has(normalizada)) return normalizada;
+  return PLURALES_UNIDAD[normalizada] ?? `${normalizada}s`;
+}
+
 export const NIVELES: Record<NivelStock, { etiqueta: string; punto: string; clases: string }> = {
   CRITICO: { etiqueta: "Reposición requerida", punto: "bg-rose-500", clases: "bg-rose-50 text-rose-700 ring-rose-200" },
   BAJO: { etiqueta: "Stock bajo", punto: "bg-amber-400", clases: "bg-amber-50 text-amber-700 ring-amber-200" },
