@@ -43,7 +43,7 @@ export default function FlujoAgendar() {
   const [fechaSeleccionada, setFechaSeleccionada] = useState<string>(fechasDisponibles[0] ?? '');
   const [franjaSeleccionada, setFranjaSeleccionada] = useState<string>('');
 
-  // Datos del paciente (Paso 3).
+  // Datos del paciente (Paso 2).
   const [pacienteNombre, setPacienteNombre] = useState('');
   const [pacienteTelefono, setPacienteTelefono] = useState('');
   const [pacienteDocumento, setPacienteDocumento] = useState('');
@@ -87,11 +87,11 @@ export default function FlujoAgendar() {
   }, []);
 
   const puedeAvanzarPaso1 = Boolean(servicioSeleccionado);
-  const puedeAvanzarPaso2 = Boolean(
+  const puedeAvanzarPaso2 =
+    pacienteNombre.trim().length >= 2 && pacienteTelefono.trim().length >= 7;
+  const puedeConfirmarCita = Boolean(
     especialistaSeleccionado && fechaSeleccionada && franjaSeleccionada
   );
-  const puedeEnviarPaso3 =
-    pacienteNombre.trim().length >= 2 && pacienteTelefono.trim().length >= 7;
 
   const manejarConfirmarCita = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,7 +102,7 @@ export default function FlujoAgendar() {
       return;
     }
 
-    if (!puedeEnviarPaso3) {
+    if (!puedeAvanzarPaso2) {
       setErrorMensaje('Ingresa el nombre completo y un teléfono válido del paciente.');
       return;
     }
@@ -190,7 +190,7 @@ export default function FlujoAgendar() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Agendar nueva cita</h1>
           <p className="text-sm text-slate-600">
-            Flujo guiado en 3 pasos: servicio, agenda y datos del paciente.
+            Flujo guiado: servicio, datos del paciente y horario.
           </p>
         </div>
         {usandoMocks && (
@@ -204,8 +204,8 @@ export default function FlujoAgendar() {
       <nav aria-label="Progreso del agendamiento" className="grid grid-cols-3 gap-2">
         {[
           { num: 1 as const, label: '1. Servicio' },
-          { num: 2 as const, label: '2. Fecha y especialista' },
-          { num: 3 as const, label: '3. Paciente' },
+          { num: 2 as const, label: '2. Paciente' },
+          { num: 3 as const, label: '3. Fecha y especialista' },
         ].map((step) => {
           const activo = pasoActual === step.num;
           const completado = pasoActual > step.num;
@@ -245,7 +245,7 @@ export default function FlujoAgendar() {
       {pasoActual === 1 && (
         <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">
-            Paso 1: Selecciona el servicio clínico
+            Selecciona un servicio clínico
           </h2>
 
           {cargandoCatalogos ? (
@@ -307,18 +307,102 @@ export default function FlujoAgendar() {
               onClick={() => setPasoActual(2)}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Continuar al paso 2
+              Continuar: datos del paciente
             </button>
           </div>
         </div>
       )}
 
-      {/* PASO 2: Selección de especialista, fecha y franja horaria */}
+      {/* PASO 2: Datos del paciente */}
       {pasoActual === 2 && (
         <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">
-            Paso 2: Elige especialista, fecha y franja horaria
+            Ingresa los datos del paciente
           </h2>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label htmlFor="pacienteNombre" className="block text-sm font-medium text-slate-700">
+                Nombre completo *
+              </label>
+              <input
+                id="pacienteNombre"
+                type="text"
+                required
+                value={pacienteNombre}
+                onChange={(e) => setPacienteNombre(e.target.value)}
+                placeholder="Ej. Laura Gómez"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="pacienteTelefono" className="block text-sm font-medium text-slate-700">
+                Teléfono *
+              </label>
+              <input
+                id="pacienteTelefono"
+                type="tel"
+                required
+                value={pacienteTelefono}
+                onChange={(e) => setPacienteTelefono(e.target.value)}
+                placeholder="Ej. +593987654321"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="pacienteDocumento"
+                className="block text-sm font-medium text-slate-700"
+              >
+                Documento de identidad (opcional)
+              </label>
+              <input
+                id="pacienteDocumento"
+                type="text"
+                value={pacienteDocumento}
+                onChange={(e) => setPacienteDocumento(e.target.value)}
+                placeholder="Ej. 1712345678"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <button
+              type="button"
+              onClick={() => setPasoActual(1)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cambiar servicio
+            </button>
+            <button
+              type="button"
+              disabled={!puedeAvanzarPaso2}
+              onClick={() => setPasoActual(3)}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Continuar: elegir fecha y especialista
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* PASO 3: Selección de especialista, fecha y franja horaria */}
+      {pasoActual === 3 && (
+        <form
+          onSubmit={manejarConfirmarCita}
+          className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+        >
+          <h2 className="text-lg font-semibold text-slate-900">
+            Elige especialista, fecha y horario
+          </h2>
+
+          <div className="rounded-lg bg-slate-50 p-3.5 text-xs text-slate-700">
+            <strong>Paciente:</strong> {pacienteNombre} · <strong>Servicio:</strong>{' '}
+            {servicioSeleccionado?.nombre}
+          </div>
 
           <div>
             <label className="block text-sm font-medium text-slate-700">Especialista</label>
@@ -395,100 +479,14 @@ export default function FlujoAgendar() {
           <div className="flex items-center justify-between pt-2">
             <button
               type="button"
-              onClick={() => setPasoActual(1)}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Volver al paso 1
-            </button>
-            <button
-              type="button"
-              disabled={!puedeAvanzarPaso2}
-              onClick={() => setPasoActual(3)}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Continuar al paso 3
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* PASO 3: Datos del paciente y confirmación */}
-      {pasoActual === 3 && (
-        <form
-          onSubmit={manejarConfirmarCita}
-          className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-        >
-          <h2 className="text-lg font-semibold text-slate-900">
-            Paso 3: Datos del paciente
-          </h2>
-
-          <div className="rounded-lg bg-slate-50 p-3.5 text-xs text-slate-700">
-            <strong>Resumen:</strong> {servicioSeleccionado?.nombre} con{' '}
-            <strong>{especialistaSeleccionado?.nombreCompleto}</strong> el{' '}
-            <strong>{formatearFechaCorta(fechaSeleccionada)}</strong> a las{' '}
-            <strong>{franjaSeleccionada}</strong>.
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label htmlFor="pacienteNombre" className="block text-sm font-medium text-slate-700">
-                Nombre completo *
-              </label>
-              <input
-                id="pacienteNombre"
-                type="text"
-                required
-                value={pacienteNombre}
-                onChange={(e) => setPacienteNombre(e.target.value)}
-                placeholder="Ej. Laura Gómez"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="pacienteTelefono" className="block text-sm font-medium text-slate-700">
-                Teléfono *
-              </label>
-              <input
-                id="pacienteTelefono"
-                type="tel"
-                required
-                value={pacienteTelefono}
-                onChange={(e) => setPacienteTelefono(e.target.value)}
-                placeholder="Ej. +593987654321"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="pacienteDocumento"
-                className="block text-sm font-medium text-slate-700"
-              >
-                Documento de identidad (opcional)
-              </label>
-              <input
-                id="pacienteDocumento"
-                type="text"
-                value={pacienteDocumento}
-                onChange={(e) => setPacienteDocumento(e.target.value)}
-                placeholder="Ej. 1712345678"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between pt-2">
-            <button
-              type="button"
               onClick={() => setPasoActual(2)}
               className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              Volver al paso 2
+              Editar datos del paciente
             </button>
             <button
               type="submit"
-              disabled={!puedeEnviarPaso3 || enviando}
+              disabled={!puedeConfirmarCita || enviando}
               className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {enviando ? 'Registrando cita...' : 'Confirmar cita'}
