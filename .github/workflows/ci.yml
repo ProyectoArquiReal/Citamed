@@ -118,6 +118,11 @@ jobs:
         working-directory: apps/api
         run: npm run test:coverage
 
+      - name: Probar integración con PostgreSQL, Redis y S3 compatible en Docker
+        if: steps.check_api.outputs.exists == 'true'
+        working-directory: apps/api
+        run: npm run test:integration:docker
+
       - name: Verificar inventario y recetas contra PostgreSQL real en Docker
         if: steps.check_api.outputs.exists == 'true'
         working-directory: apps/api

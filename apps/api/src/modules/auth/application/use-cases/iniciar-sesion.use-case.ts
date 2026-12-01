@@ -4,17 +4,34 @@ import { CorreoElectronico } from '../../domain/value-objects/correo-electronico
 import { VerificadorContrasena } from '../ports/verificador-contrasena';
 import { EmisorToken } from '../ports/emisor-token';
 import { IniciarSesionDto } from '../dto/iniciar-sesion.dto';
+import { IntentosInicioSesion } from '../ports/intentos-inicio-sesion';
 
 export class IniciarSesionUseCase {
   constructor(
     private readonly usuarioRepository: UsuarioRepository,
     private readonly verificadorContrasena: VerificadorContrasena,
     private readonly emisorToken: EmisorToken,
+    private readonly intentosInicioSesion: IntentosInicioSesion,
+    private readonly limiteIntentos = 5,
+    private readonly ventanaIntentosSegundos = 900,
   ) {}
 
   async execute(datos: IniciarSesionDto) {
+    const correo = CorreoElectronico.paraBusqueda(datos.correoElectronico).value;
+    const intentos = await this.intentosInicioSesion.incrementar(
+      correo,
+      this.ventanaIntentosSegundos,
+    );
+    if (intentos > this.limiteIntentos) {
+      throw new ApplicationError(
+        429,
+        'LOGIN_RATE_LIMITED',
+        'Demasiados intentos de inicio de sesión. Intenta más tarde.',
+      );
+    }
+
     const usuarios = await this.usuarioRepository.buscarUsuariosActivosPorCorreo(
-      CorreoElectronico.paraBusqueda(datos.correoElectronico),
+      CorreoElectronico.paraBusqueda(correo),
     );
 
     if (usuarios.length > 1) {
@@ -50,6 +67,8 @@ export class IniciarSesionUseCase {
       email: usuario.correoElectronico.value,
       rol: usuario.rol.value,
     });
+
+    await this.intentosInicioSesion.limpiar(correo);
 
     return {
       accessToken,

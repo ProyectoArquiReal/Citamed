@@ -6,12 +6,25 @@ import { ListarCitasPorFechaUseCase } from '../application/use-cases/listar-cita
 import { ReservarCitaUseCase } from '../application/use-cases/reservar-cita.use-case';
 import { CitasController } from './http/citas.controller';
 import { PostgresCitaRepository } from './postgres/postgres-cita.repository';
+import { CITA_ADJUNTO_REPOSITORY } from '../application/ports/cita-adjunto.repository';
+import { ALMACEN_ADJUNTOS } from '../application/ports/almacen-adjuntos';
+import { GuardarAdjuntoCitaUseCase } from '../application/use-cases/guardar-adjunto-cita.use-case';
+import { PostgresCitaAdjuntoRepository } from './postgres/postgres-cita-adjunto.repository';
+import { MinioAdjuntoAdapter } from '../../../shared/infrastructure/storage/minio-adjunto.adapter';
 
 @Module({
   imports: [InventarioModule],
   controllers: [CitasController],
   providers: [
     { provide: CITA_REPOSITORY, useClass: PostgresCitaRepository },
+    { provide: CITA_ADJUNTO_REPOSITORY, useClass: PostgresCitaAdjuntoRepository },
+    { provide: ALMACEN_ADJUNTOS, useClass: MinioAdjuntoAdapter },
+    {
+      provide: GuardarAdjuntoCitaUseCase,
+      inject: [CITA_ADJUNTO_REPOSITORY, ALMACEN_ADJUNTOS],
+      useFactory: (repositorio, almacen) =>
+        new GuardarAdjuntoCitaUseCase(repositorio, almacen),
+    },
     {
       provide: ListarCitasPorFechaUseCase,
       inject: [CITA_REPOSITORY],
