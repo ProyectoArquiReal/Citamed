@@ -123,6 +123,11 @@ jobs:
         working-directory: apps/api
         run: npm run test:integration:docker
 
+      - name: Verificar inventario y recetas contra PostgreSQL real en Docker
+        if: steps.check_api.outputs.exists == 'true'
+        working-directory: apps/api
+        run: npm run test:inventory:docker
+
       - name: Publicar reporte de cobertura backend para SonarCloud
         if: steps.check_api.outputs.exists == 'true'
         uses: actions/upload-artifact@v4

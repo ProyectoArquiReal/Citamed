@@ -3,6 +3,8 @@ import { DatabaseService } from '../../../../shared/database/database.service';
 import { CitaEncontrada } from '../../domain/entities/cita-encontrada';
 import { BusquedaCitasRepository } from '../../domain/repositories/busqueda-citas.repository';
 
+// Vector Full-Text Search en español (respaldo nativo de PostgreSQL FTS con índice GIN
+// creado en 0005_persistencia_poliglota.sql, ideal para servidores con <= 1-2 GB de RAM).
 const VECTOR_CITA = `to_tsvector(
   'spanish',
   COALESCE(c.paciente_nombre, '') || ' ' ||
@@ -12,6 +14,7 @@ const VECTOR_CITA = `to_tsvector(
   COALESCE(c.notas, '')
 )`;
 
+// Ejecuta búsqueda por código CITA-XXX o texto libre siempre dentro de withTenantTx (RLS).
 @Injectable()
 export class PostgresBusquedaCitasRepository implements BusquedaCitasRepository {
   constructor(private readonly db: DatabaseService) {}

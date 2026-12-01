@@ -1,6 +1,8 @@
 import { ApplicationError } from '../../../../shared/application/application-error';
 import { BusquedaCitasRepository } from '../../domain/repositories/busqueda-citas.repository';
 
+// Caso de uso de búsqueda Full-Text Search (capa Application DDD): valida longitud del término
+// y delega la consulta aislada por consultorio al repositorio (PostgreSQL FTS / Elasticsearch).
 export class BuscarCitasUseCase {
   constructor(private readonly repositorio: BusquedaCitasRepository) {}
 

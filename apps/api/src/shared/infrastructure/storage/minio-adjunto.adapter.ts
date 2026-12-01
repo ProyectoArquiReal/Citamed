@@ -4,6 +4,8 @@ import { Readable } from 'node:stream';
 import { ApplicationError } from '../../application/application-error';
 import { AlmacenAdjuntos } from '../../../modules/citas/application/ports/almacen-adjuntos';
 
+// Adaptador de almacenamiento de objetos S3/MinIO (Silo): guarda comprobantes PDF fuera
+// de PostgreSQL para no inflar la BD relacional; SQL conserva únicamente la clave del objeto.
 @Injectable()
 export class MinioAdjuntoAdapter implements AlmacenAdjuntos {
   private readonly logger = new Logger(MinioAdjuntoAdapter.name);

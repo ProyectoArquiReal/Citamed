@@ -61,8 +61,8 @@ cp .env.example .env
 npm ci
 npm run start:dev
 ```
-- **Migraciones (`database/migrations/`):** `0001_inits_schema.sql` (esquema + RLS + `EXCLUDE USING gist`), `0002_compatibilidad_citas_login.sql`, `0003_inventario_movimientos.sql` (reservas de insumos por cita + auditoría de movimientos), `0004_mfa_cuenta_demo_bodega.sql` y `0005_persistencia_poliglota.sql` (clave del adjunto e índices FTS).
-- **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` (contraseña solo dev: `ClinicaDemo2026!`).
+- **Migraciones (`database/migrations/`):** `0001_inits_schema.sql` (esquema + RLS + `EXCLUDE USING gist`), `0002_compatibilidad_citas_login.sql`, `0003_inventario_movimientos.sql` (reservas de insumos por cita + auditoría de movimientos), `0004_mfa_cuenta_demo_bodega.sql` (deshabilita MFA solo para la cuenta demo de Bodega) y `0005_persistencia_poliglota.sql` (clave del adjunto e índices FTS).
+- **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` (contraseña solo dev: `ClinicaDemo2026!`), ocho insumos odontológicos y recetas para `PRO-001` y `PRO-002`. La carga es idempotente y establece el contexto RLS del consultorio demo.
 - **Endpoints v0.1.0:**
   - `GET /api/health` (`200` / `503` verificando PostgreSQL)
   - `POST /api/auth/login` (`{ accessToken, tokenType, expiresIn, user }`)
@@ -89,6 +89,20 @@ Para un volumen de PostgreSQL existente al que le falte T1.8, aplica también `0
 
 ```bash
 docker compose exec -T postgres psql -U postgres -d citamed -f - < database/migrations/0005_persistencia_poliglota.sql
+```
+
+La inicialización automática de migraciones, seed y roles se ejecuta al crear un volumen nuevo. Si el volumen ya existía, carga los insumos y recetas una vez con el seed idempotente:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d citamed -f /seeds/seed.sql
+```
+
+### Pruebas de integración de inventario
+
+Desde `apps/api`, el siguiente comando inicia un PostgreSQL Docker aislado, aplica migraciones y seed, ejecuta el seed una segunda vez, imprime los conteos de insumos y recetas y prueba los endpoints junto con la reserva/consumo de stock. Al terminar elimina el contenedor y volumen de prueba:
+
+```bash
+npm run test:inventory:docker
 ```
 
 ### Desarrollo local — Frontend

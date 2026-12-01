@@ -6,6 +6,8 @@ import { CitaAdjuntoRepository } from '../ports/cita-adjunto.repository';
 
 const TAMANO_MAXIMO_BYTES = 10 * 1024 * 1024;
 
+// Caso de uso de adjuntos PDF (capa Application DDD): valida firma mágica %PDF- y límite de 10 MB,
+// sube el binario al puerto S3/MinIO aislado por consultorio y persiste solo la clave en PostgreSQL.
 export class GuardarAdjuntoCitaUseCase {
   constructor(
     private readonly repositorio: CitaAdjuntoRepository,

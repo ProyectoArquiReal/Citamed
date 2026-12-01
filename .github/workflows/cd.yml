@@ -39,7 +39,7 @@ permissions:
 
 jobs:
   deploy:
-    name: Desplegar en DigitalOcean vía SSH
+    name: Desplegar en Azure VM vía SSH
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -83,7 +83,7 @@ jobs:
             bash -s -- "$DEPLOY_PATH" "$PROFILE_FLAG" <<'EOF'
             set -euo pipefail
             DEPLOY_PATH="$1"
-            PROFILE_FLAG="$2"
+            PROFILE_FLAG="${2:-}"
             cd "$DEPLOY_PATH"
             echo ">>> Actualizando código desde origin/main..."
             git fetch origin main --tags

@@ -2,6 +2,8 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { createClient } from 'redis';
 import { CacheDistribuida } from '../../application/ports/cache-distribuida';
 
+// Script Lua ejecutado atómicamente en Redis: evita condiciones de carrera entre INCR y EXPIRE
+// al aplicar rate-limiting en /api/auth/login.
 const INCREMENTAR_VENTANA = `
   local total = redis.call('INCR', KEYS[1])
   if total == 1 or redis.call('TTL', KEYS[1]) < 0 then
@@ -12,6 +14,8 @@ const INCREMENTAR_VENTANA = `
 
 type VentanaLocal = { cantidad: number; venceEn: number };
 
+// Adaptador de persistencia políglota (NoSQL Key-Value): cachea catálogos por consultorio
+// y controla intentos de login con fallback local en memoria si Redis no está disponible.
 @Injectable()
 export class RedisService implements CacheDistribuida, OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
