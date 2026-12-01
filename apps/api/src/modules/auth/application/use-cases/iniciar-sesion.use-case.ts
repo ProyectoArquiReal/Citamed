@@ -66,6 +66,7 @@ export class IniciarSesionUseCase {
       consultorioId: usuario.consultorioId,
       email: usuario.correoElectronico.value,
       rol: usuario.rol.value,
+      permisos: usuario.permisos,
     });
 
     await this.intentosInicioSesion.limpiar(correo);
@@ -80,6 +81,7 @@ export class IniciarSesionUseCase {
         email: usuario.correoElectronico.value,
         nombreCompleto: usuario.nombreCompleto,
         rol: usuario.rol.value,
+        permisos: usuario.permisos,
       },
     };
   }

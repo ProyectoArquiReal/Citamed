@@ -84,6 +84,16 @@ INSERT INTO usuarios (
     'ADMIN_BODEGA',
     FALSE,
     TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000010',
+    '01935a00-0000-7000-8000-000000000001',
+    'admin@sonrisaintegral.ec',
+    '$argon2id$v=19$m=65536,t=3,p=4$CRN1Wk65z3RFSv1g4zJFYw$R6YY0Wq4OczmDHo8cE1vRiUtGqq7E69GPMFJ4F/Tdsg',
+    'Dirección Clínica (Propietario)',
+    'OWNER',
+    FALSE,
+    TRUE
 )
 ON CONFLICT (consultorio_id, email) DO NOTHING;
 

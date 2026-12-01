@@ -1,3 +1,30 @@
+# Citamed Studio (Fork Independiente) — Gestión Clínica Integral
+
+> **Nota de aislamiento:** Este repositorio (`Santy4lv/Citamed`) es un **fork independiente** para una instancia de clínica única. No modifica `main` ni las ramas del repositorio original `ProyectoArquiReal/Citamed`.
+
+## Novedades de Citamed Studio (`v1.0.0-studio`)
+
+1. **Rediseño UX/UI Clínico:**
+   - Sistema visual basado en papel clínico cálido (`#f7f8f6`), tinta en 4 niveles, acento teal quirúrgico (`#0b726d`), tipografía **Plus Jakarta Sans + JetBrains Mono** (números tabulares) y riel lateral unificado (`AppLayout`).
+   - Transiciones táctiles rápidas (`--ease-out`), soporte `prefers-reduced-motion`, foco accesible y superficies de navegador estilizadas.
+
+2. **Calendario Mensual Interactivo en `/agendar`:**
+   - Nuevo componente `CalendarioMes` que muestra días laborales del especialista seleccionado, ocupación real del mes por día y selección directa de franjas horarias.
+
+3. **Agenda por Períodos estilo Google Sheets en `/agenda`:**
+   - Selector de granularidad **Día · Semana (eligiendo semana ISO) · Mes (eligiendo mes) · Año · Rango personalizado**.
+   - Tabla estilo hoja de cálculo (`TablaCitasSheets`) con numeración de filas, encabezados fijos ordenables, búsqueda instantánea, filtros por especialista/servicio/estado, densidad compacta/cómoda, acciones rápidas en línea y **exportación a CSV (UTF-8 BOM)** lista para Google Sheets o Excel.
+   - Nuevo soporte backend en `GET /api/citas?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (con filtros opcionales `especialistaId`, `servicioId`, `estado`, `q`) manteniendo 100% compatibilidad con `?fecha=YYYY-MM-DD`.
+
+4. **Suite de Administración para Clínica Única (`/administracion` + `/inventario` + `/registro`):**
+   - **Registro de usuarios (`/registro` y `POST /api/auth/register`):** alta con Argon2id y emisión inmediata de JWT con permisos.
+   - **Usuarios y Permisos (`/api/admin/usuarios`):** crear/editar/desactivar personal y activar o revocar permisos granulares (`agenda:ver`, `agenda:gestionar`, `citas:agendar`, `inventario:ver`, `inventario:gestionar`, `especialistas:gestionar`, `servicios:gestionar`, `usuarios:gestionar`).
+   - **Especialistas y Horarios (`/api/admin/especialistas`):** CRUD de especialistas + editor interactivo de días laborales y jornada horaria semanal con invalidación automática de caché Redis.
+   - **Productos/Insumos (`/api/insumos`) y Servicios Clínicos (`/api/admin/servicios`):** alta, edición y baja lógica segura además de reposición y recetas.
+   - **Migración SQL:** `database/migrations/0006_gestion_clinica_permisos.sql` + cuenta `OWNER` de demostración en `database/seeds/seed.sql` (`admin@sonrisaintegral.ec` / `ClinicaDemo2026!`).
+
+---
+
 # Citamed — Agendamiento Médico Vinculado a Inventario Crítico
 
 Plataforma **Micro-SaaS B2B** diseñada para consultorios odontológicos, estéticos y podológicos (1 a 3 sillones) que vincula en tiempo real la disponibilidad de la agenda médica con el **Top 15 de insumos críticos** mediante contabilidad de inventario en dos fases (*Stock Físico*, *Stock Comprometido* y *Stock Disponible Real*) y **Bloqueo Preventivo**.

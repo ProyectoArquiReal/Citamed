@@ -14,6 +14,7 @@ import {
   ConflictoHorario,
   DatosNuevaCita,
   EspecialistaReservable,
+  FiltrosRangoCitas,
   ServicioReservable,
   UnidadTrabajoCita,
 } from '../../domain/repositories/cita.repository';
@@ -73,6 +74,83 @@ export class PostgresCitaRepository implements CitaRepository {
            AND c.fecha_inicio < (($1::date + INTERVAL '1 day')::timestamp AT TIME ZONE cc.zona_horaria)
          ORDER BY c.fecha_inicio ASC`,
         [fecha.value],
+      );
+      return resultado.rows;
+    });
+  }
+
+  /**
+   * Consulta las citas de un período inclusivo [desde, hasta] respetando la zona horaria
+   * del consultorio y permitiendo filtros opcionales para la vista tipo hoja de cálculo.
+   */
+  listarPorRango(
+    consultorioId: string,
+    filtros: FiltrosRangoCitas,
+  ): Promise<CitaEnAgenda[]> {
+    return this.db.withTenantTx(consultorioId, async (client) => {
+      const condiciones: string[] = [
+        `c.fecha_inicio >= ($1::date::timestamp AT TIME ZONE cc.zona_horaria)`,
+        `c.fecha_inicio < (($2::date + INTERVAL '1 day')::timestamp AT TIME ZONE cc.zona_horaria)`,
+      ];
+      const parametros: unknown[] = [filtros.desde.value, filtros.hasta.value];
+
+      if (filtros.especialistaId) {
+        parametros.push(filtros.especialistaId);
+        condiciones.push(`c.especialista_id = $${parametros.length}`);
+      }
+      if (filtros.servicioId) {
+        parametros.push(filtros.servicioId);
+        condiciones.push(`c.servicio_id = $${parametros.length}`);
+      }
+      if (filtros.estado) {
+        parametros.push(filtros.estado);
+        condiciones.push(`c.estado = $${parametros.length}::estado_cita`);
+      }
+      if (filtros.busqueda) {
+        parametros.push(`%${filtros.busqueda}%`);
+        const idx = parametros.length;
+        condiciones.push(
+          `(c.paciente_nombre ILIKE $${idx} OR c.codigo ILIKE $${idx} OR COALESCE(c.paciente_telefono, '') ILIKE $${idx} OR COALESCE(c.paciente_documento, '') ILIKE $${idx})`,
+        );
+      }
+
+      const resultado = await client.query<CitaEnAgenda>(
+        `SELECT
+           c.id,
+           c.codigo,
+           c.estado,
+           c.fecha_inicio AS "fechaInicio",
+           c.fecha_fin AS "fechaFin",
+           c.paciente_nombre AS "pacienteNombre",
+           c.paciente_documento AS "pacienteDocumento",
+           c.paciente_telefono AS "pacienteTelefono",
+           c.paciente_email AS "pacienteEmail",
+           c.notas,
+           json_build_object(
+             'id', e.id,
+             'nombreCompleto', e.nombre_completo,
+             'especialidad', e.especialidad,
+             'sillonOCabina', e.sillon_o_cabina
+           ) AS especialista,
+           json_build_object(
+             'id', s.id,
+             'codigo', s.codigo,
+             'nombre', s.nombre,
+             'tipo', s.tipo,
+             'duracionMinutos', s.duracion_minutos
+           ) AS servicio
+         FROM citas c
+         JOIN consultorio_config cc
+           ON cc.id = c.consultorio_id
+         JOIN especialistas e
+           ON e.id = c.especialista_id
+          AND e.consultorio_id = c.consultorio_id
+         JOIN servicios s
+           ON s.id = c.servicio_id
+          AND s.consultorio_id = c.consultorio_id
+         WHERE ${condiciones.join(' AND ')}
+         ORDER BY c.fecha_inicio ASC`,
+        parametros,
       );
       return resultado.rows;
     });

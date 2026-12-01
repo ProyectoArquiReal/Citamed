@@ -3,6 +3,7 @@ import { InventarioModule } from '../../inventario/infrastructure/inventario.mod
 import { CITA_REPOSITORY } from '../domain/repositories/cita.repository';
 import { CambiarEstadoCitaUseCase } from '../application/use-cases/cambiar-estado-cita.use-case';
 import { ListarCitasPorFechaUseCase } from '../application/use-cases/listar-citas-por-fecha.use-case';
+import { ListarCitasPorRangoUseCase } from '../application/use-cases/listar-citas-por-rango.use-case';
 import { ReservarCitaUseCase } from '../application/use-cases/reservar-cita.use-case';
 import { CitasController } from './http/citas.controller';
 import { PostgresCitaRepository } from './postgres/postgres-cita.repository';
@@ -29,6 +30,11 @@ import { MinioAdjuntoAdapter } from '../../../shared/infrastructure/storage/mini
       provide: ListarCitasPorFechaUseCase,
       inject: [CITA_REPOSITORY],
       useFactory: (repository) => new ListarCitasPorFechaUseCase(repository),
+    },
+    {
+      provide: ListarCitasPorRangoUseCase,
+      inject: [CITA_REPOSITORY],
+      useFactory: (repository) => new ListarCitasPorRangoUseCase(repository),
     },
     {
       provide: ReservarCitaUseCase,

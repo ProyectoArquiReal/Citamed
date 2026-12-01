@@ -1,3 +1,2 @@
-// Versión SemVer (MAJOR.MINOR.PATCH) visible en el pie de página de la aplicación.
-// Debe mantenerse alineada con frontend/package.json, apps/api/package.json y el tag Git vX.Y.Z.
-export const APP_VERSION = "0.2.1";
+// Versión SemVer del fork Citamed Studio visible en el pie de página.
+export const APP_VERSION = "1.0.0-studio";
