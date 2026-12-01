@@ -1,0 +1,4 @@
+export enum TipoServicio {
+  VALORACION = 'VALORACION',
+  PROCEDIMIENTO = 'PROCEDIMIENTO',
+}

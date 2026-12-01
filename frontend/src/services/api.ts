@@ -29,7 +29,7 @@ export function clearSession(): void {
   localStorage.removeItem(SESSION_KEY);
 }
 
-// Interceptor: si hay token guardado, lo adjunta automáticamente en Authorization
+// Centraliza el JWT en todas las solicitudes para que cada servicio no repita la cabecera Authorization.
 api.interceptors.request.use((config) => {
   const session = getSession();
   if (session?.token) {

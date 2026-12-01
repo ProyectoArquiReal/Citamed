@@ -10,7 +10,8 @@ import type {
   Especialista,
   Servicio,
 } from '../types/agenda';
-import { citasMock } from '../mocks/citas';
+import { ESPECIALISTAS_MOCK, SERVICIOS_MOCK } from '../mocks/agendaMock';
+import { citasMock, crearCitaMock } from '../mocks/citas';
 import { fechaLocal } from '../utils/fechas';
 
 // Modo datos de prueba para /agenda mientras el backend (ACM-6 / PR #8) no esté desplegado.
@@ -80,11 +81,21 @@ export const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Se usa /servicios en lugar de /api/servicios porque la instancia `api` ya tiene `/api` en su baseURL.
 export async function listarServicios(): Promise<Servicio[]> {
+  if (USANDO_MOCKS) {
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    return SERVICIOS_MOCK;
+  }
+
   const response = await api.get<ApiDataResponse<Servicio[]>>('/servicios');
   return response.data.data;
 }
 
 export async function listarEspecialistas(): Promise<Especialista[]> {
+  if (USANDO_MOCKS) {
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    return ESPECIALISTAS_MOCK;
+  }
+
   const response = await api.get<ApiDataResponse<Especialista[]>>('/especialistas');
   return response.data.data;
 }
@@ -102,25 +113,6 @@ export async function listarCitasPorFecha(fecha: string): Promise<CitaResumen[]>
     params: { fecha },
   });
   return response.data.data;
-}
-
-// POST /api/citas hoy devuelve servicioId/especialistaId, pero el comprobante necesita los objetos
-// `servicio` y `especialista` del contrato (§1.3). GET /citas sí los trae, así que se relee la cita.
-// Cuando el backend complete la respuesta del POST, la primera línea evita la consulta extra.
-async function completarCita(creada: CitaCreada, payload: CrearCitaRequest): Promise<CitaResumen> {
-  if (creada.servicio && creada.especialista) return creada as CitaResumen;
-  try {
-    const delDia = await listarCitasPorFecha(fechaLocal(creada.fechaInicio));
-    const completa = delDia.find((c) => c.id === creada.id);
-    if (completa) return completa;
-  } catch {
-    // La cita YA está guardada: si falla solo la relectura, se confirma igual con los datos disponibles.
-  }
-  return {
-    ...creada,
-    servicio: { id: payload.servicioId, nombre: 'Ver detalle en la agenda', tipo: 'VALORACION' },
-    especialista: { id: payload.especialistaId, nombreCompleto: 'Ver detalle en la agenda' },
-  };
 }
 
 // Motivo entendible por el que no se registró la reserva.
@@ -141,10 +133,15 @@ function motivoReservaNoRegistrada(error: unknown): string {
 }
 
 export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen> {
-  let creada: CitaCreada;
+  if (USANDO_MOCKS) {
+    await esperar(500);
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    return crearCitaMock(payload);
+  }
+
   try {
     const response = await api.post<ApiDataResponse<CitaCreada>>('/citas', payload);
-    creada = response.data.data;
+    return response.data.data;
   } catch (error) {
     // El backend responde 409 Conflict ante solapamiento de agenda (EXCLUDE USING gist) o stock insuficiente.
     if (axios.isAxiosError(error) && error.response?.status === 409) {
@@ -159,11 +156,8 @@ export async function crearCita(payload: CrearCitaRequest): Promise<CitaResumen>
       throw new ConflictoAgendaError(backendMessage);
     }
 
-    // Con la API real un fallo siempre se muestra como fallo. Solo el modo de prueba puede simular la cita.
-    if (!USANDO_MOCKS) throw new ReservaNoRegistradaError(motivoReservaNoRegistrada(error));
-    throw error;
+    throw new ReservaNoRegistradaError(motivoReservaNoRegistrada(error));
   }
-  return completarCita(creada, payload);
 }
 
 // PATCH /api/citas/:id/estado → { data: { id, codigo, estado, updatedAt } }  (T3.3 - ACM-12)

@@ -36,17 +36,20 @@ async function disponibleReal(page: Page): Promise<number> {
   return Number(await celda.innerText());
 }
 
-// Recorre el flujo guiado de 3 pasos de /agendar (ACM-8).
+// Título de la tarjeta que aparece solo cuando la reserva se guardó (ACM-9). En un único lugar a propósito.
+const comprobante = (page: Page) => page.getByText('Comprobante de cita', { exact: true });
+
+// Recorre el flujo guiado de 3 pasos de /agendar (ACM-8 / ACM-23): Servicio -> Paciente -> Agenda.
 async function reservar(page: Page, paciente: string, especialista: number, franja: number) {
   await page.goto('/agendar');
   await page.getByRole('button', { name: new RegExp(SERVICIO) }).click();
-  await page.getByRole('button', { name: 'Continuar al paso 2' }).click();
-  await page.locator('section button:has(p.font-medium)').nth(especialista).click(); // tarjetas de especialista
-  await page.getByRole('button', { name: /^\d{2}\/\d{2}\/\d{4}$/ }).first().click(); // mañana
-  await page.getByRole('button', { name: /^\d{2}:\d{2}$/ }).nth(franja).click();
-  await page.getByRole('button', { name: 'Continuar al paso 3' }).click();
+  await page.getByRole('button', { name: 'Continuar: datos del paciente' }).click();
   await page.locator('#pacienteNombre').fill(paciente);
   await page.locator('#pacienteTelefono').fill('+593990000000');
+  await page.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }).click();
+  await page.getByRole('button', { name: /^\d{2}\/\d{2}\/\d{4}$/ }).first().click(); // mañana
+  await page.locator('section button:has(p.font-medium)').nth(especialista).click(); // tarjetas de especialista
+  await page.getByRole('button', { name: /^\d{2}:\d{2}$/ }).nth(franja).click();
   await page.getByRole('button', { name: 'Confirmar cita' }).click();
 }
 
@@ -72,7 +75,7 @@ test('Bloqueo Preventivo: última unidad, segundo intento bloqueado y liberació
 
   await test.step('2. Reserva con la última unidad → 201 y stock comprometido', async () => {
     await reservar(page, paciente1, 0, 0);
-    await expect(page.getByText('Solicitud de cita confirmada')).toBeVisible();
+    await expect(comprobante(page)).toBeVisible();
     expect(await disponibleReal(page)).toBe(0);
     await expect(page.getByRole('row').filter({ hasText: INSUMO })).toContainText('Reposición requerida');
   });
@@ -81,7 +84,7 @@ test('Bloqueo Preventivo: última unidad, segundo intento bloqueado y liberació
     // Otro especialista/franja para que el 409 sea por STOCK y no por solapamiento de horario.
     await reservar(page, paciente2, 1, 1);
     await expect(page.getByRole('alert')).toBeVisible();
-    await expect(page.getByText('Solicitud de cita confirmada')).toHaveCount(0);
+    await expect(comprobante(page)).toHaveCount(0);
     expect(await disponibleReal(page)).toBe(0);
   });
 

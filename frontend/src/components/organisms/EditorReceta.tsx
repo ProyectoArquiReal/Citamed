@@ -5,7 +5,7 @@ import type { Insumo, RecetaItem } from "../../types/inventario";
 import { guardarReceta, listarProcedimientos, obtenerReceta, MENSAJES_INVENTARIO } from "../../services/inventarioService";
 import { mensajeDeError } from "../../services/citasService";
 import Aviso, { type TipoAviso } from "../atoms/Aviso";
-import Esqueleto from "../atoms/Esqueleto";
+import Esqueleto from "../molecules/Esqueleto";
 import PanelMensaje from "../molecules/PanelMensaje";
 
 interface Props {
