@@ -5,7 +5,7 @@
 --   - 2 usuarios de prueba (RECEPCIONISTA y ADMIN_BODEGA)
 --   - 2 especialistas
 --   - 4 servicios (2 VALORACION + 2 PROCEDIMIENTO)
---   - insumos y receta_items quedan vacías (estructura reservada para v0.2.0)
+--   - 8 insumos odontológicos y 8 líneas de receta para procedimientos
 -- ============================================================================
 
 BEGIN;
@@ -181,7 +181,7 @@ INSERT INTO servicios (
     'PROCEDIMIENTO',
     60,
     180.00,
-    TRUE,  -- En v0.2.0 exigirá receta_items + reserva atómica en insumos
+    TRUE,
     TRUE
 ),
 (
@@ -193,9 +193,118 @@ INSERT INTO servicios (
     'PROCEDIMIENTO',
     45,
     65.00,
-    TRUE,  -- En v0.2.0 exigirá receta_items + reserva atómica en insumos
+    TRUE,
     TRUE
 )
 ON CONFLICT (consultorio_id, codigo) DO NOTHING;
+
+-- ----------------------------------------------------------------------------
+-- 5. INSUMOS ODONTOLÓGICOS (stock físico inicial sin reservas)
+-- GUC de consultorio establecido al inicio de esta transacción para FORCE RLS.
+-- ON CONFLICT sin objetivo cubre tanto la PK como la clave única por consultorio.
+-- ----------------------------------------------------------------------------
+INSERT INTO insumos (
+    id, consultorio_id, sku, nombre, categoria, unidad_medida,
+    stock_fisico, stock_comprometido, stock_minimo, es_critico,
+    controla_vencimiento
+) VALUES
+(
+    '01935a00-0000-7000-8000-000000000041',
+    '01935a00-0000-7000-8000-000000000001',
+    'OD-ENDO-LIMA', 'Limas endodónticas surtidas', 'ENDODONCIA', 'KIT',
+    120, 0, 20, TRUE, FALSE
+),
+(
+    '01935a00-0000-7000-8000-000000000042',
+    '01935a00-0000-7000-8000-000000000001',
+    'OD-ENDO-HIPO', 'Hipoclorito de sodio 2.5%', 'ENDODONCIA', 'ML',
+    2400, 0, 400, TRUE, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000043',
+    '01935a00-0000-7000-8000-000000000001',
+    'OD-ENDO-GUTTA', 'Puntas de gutapercha surtidas', 'ENDODONCIA', 'UNIDAD',
+    900, 0, 150, TRUE, FALSE
+),
+(
+    '01935a00-0000-7000-8000-000000000044',
+    '01935a00-0000-7000-8000-000000000001',
+    'OD-ENDO-SELLADOR', 'Sellador endodóntico', 'ENDODONCIA', 'G',
+    180, 0, 30, TRUE, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000045',
+    '01935a00-0000-7000-8000-000000000001',
+    'OD-REST-RESINA', 'Resina compuesta fotopolimerizable', 'RESTAURACION', 'G',
+    240, 0, 40, TRUE, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000046',
+    '01935a00-0000-7000-8000-000000000001',
+    'OD-REST-GRABADOR', 'Gel grabador de ácido fosfórico 37%', 'RESTAURACION', 'ML',
+    600, 0, 100, TRUE, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000047',
+    '01935a00-0000-7000-8000-000000000001',
+    'OD-REST-ADHESIVO', 'Adhesivo dental universal', 'RESTAURACION', 'ML',
+    360, 0, 60, TRUE, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000048',
+    '01935a00-0000-7000-8000-000000000001',
+    'OD-REST-MICROBRUSH', 'Microaplicadores desechables', 'RESTAURACION', 'UNIDAD',
+    1200, 0, 200, FALSE, FALSE
+)
+ON CONFLICT DO NOTHING;
+
+-- ----------------------------------------------------------------------------
+-- 6. RECETAS: únicamente para los servicios PROCEDIMIENTO (PRO-001 / PRO-002).
+-- Las valoraciones VAL-001 y VAL-002 intencionalmente no llevan receta.
+-- ----------------------------------------------------------------------------
+INSERT INTO receta_items (
+    consultorio_id, servicio_id, insumo_id, cantidad_requerida, es_obligatorio
+) VALUES
+(
+    '01935a00-0000-7000-8000-000000000001',
+    '01935a00-0000-7000-8000-000000000033',
+    '01935a00-0000-7000-8000-000000000041', 1, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000001',
+    '01935a00-0000-7000-8000-000000000033',
+    '01935a00-0000-7000-8000-000000000042', 8, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000001',
+    '01935a00-0000-7000-8000-000000000033',
+    '01935a00-0000-7000-8000-000000000043', 3, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000001',
+    '01935a00-0000-7000-8000-000000000033',
+    '01935a00-0000-7000-8000-000000000044', 0.3, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000001',
+    '01935a00-0000-7000-8000-000000000034',
+    '01935a00-0000-7000-8000-000000000045', 0.5, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000001',
+    '01935a00-0000-7000-8000-000000000034',
+    '01935a00-0000-7000-8000-000000000046', 0.2, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000001',
+    '01935a00-0000-7000-8000-000000000034',
+    '01935a00-0000-7000-8000-000000000047', 0.1, TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000001',
+    '01935a00-0000-7000-8000-000000000034',
+    '01935a00-0000-7000-8000-000000000048', 2, TRUE
+)
+ON CONFLICT DO NOTHING;
 
 COMMIT;
