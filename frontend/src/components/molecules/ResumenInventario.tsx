@@ -1,6 +1,6 @@
 import type { Insumo } from "../../types/inventario";
 import { NIVELES, nivelStock } from "../../utils/stock";
-import Contador from "../atoms/Contador";
+import Contador from "./Contador";
 
 // Molécula: totales del inventario por nivel del semáforo (reutiliza el átomo Contador de /agenda).
 export default function ResumenInventario({ insumos }: { insumos: Insumo[] }) {

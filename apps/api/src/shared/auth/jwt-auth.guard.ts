@@ -5,11 +5,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { AuthUserPayload } from './auth.types';
+import { DatosUsuarioAutenticado } from './auth.types';
 
 type AuthenticatedRequest = {
   headers: { authorization?: string };
-  user?: AuthUserPayload;
+  usuario?: DatosUsuarioAutenticado;
 };
 
 @Injectable()
@@ -28,7 +28,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      request.user = await this.jwtService.verifyAsync<AuthUserPayload>(
+      request.usuario = await this.jwtService.verifyAsync<DatosUsuarioAutenticado>(
         authorization.slice('Bearer '.length),
       );
       return true;

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # ==============================================================================
 # Inicialización de Migraciones y Roles PostgreSQL (RLS Multi-Tenant)
 # ==============================================================================
@@ -9,7 +9,7 @@
 #    dentro de bloques DO $$ ... $$ donde psql no expande :'var').
 # ==============================================================================
 
-set -euo pipefail
+set -eu
 
 if [ -d /migrations ]; then
   for f in /migrations/*.sql; do

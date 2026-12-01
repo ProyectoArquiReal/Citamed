@@ -5,7 +5,7 @@ import { listarInsumos, reponerInsumo, MENSAJES_INVENTARIO } from "../services/i
 import { mensajeDeError, USANDO_MOCKS } from "../services/citasService";
 import { getSession } from "../services/authService";
 import Aviso, { type TipoAviso } from "../components/atoms/Aviso";
-import Esqueleto from "../components/atoms/Esqueleto";
+import Esqueleto from "../components/molecules/Esqueleto";
 import PanelMensaje from "../components/molecules/PanelMensaje";
 import ResumenInventario from "../components/molecules/ResumenInventario";
 import FormReposicion from "../components/molecules/FormReposicion";

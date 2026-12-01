@@ -1,0 +1,96 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { CurrentUser } from '../../../../shared/auth/current-user.decorator';
+import { DatosUsuarioAutenticado } from '../../../../shared/auth/auth.types';
+import { JwtAuthGuard } from '../../../../shared/auth/jwt-auth.guard';
+import { CambiarEstadoCitaDto } from '../../application/dto/cambiar-estado-cita.dto';
+import { ReservarCitaDto } from '../../application/dto/reservar-cita.dto';
+import { CambiarEstadoCitaUseCase } from '../../application/use-cases/cambiar-estado-cita.use-case';
+import { ListarCitasPorFechaUseCase } from '../../application/use-cases/listar-citas-por-fecha.use-case';
+import { ReservarCitaUseCase } from '../../application/use-cases/reservar-cita.use-case';
+import { ReservarCitaHttpDto } from './dto/reservar-cita-http.dto';
+import { CambiarEstadoCitaHttpDto } from './dto/cambiar-estado-cita-http.dto';
+
+const uuidPipe = new ParseUUIDPipe({
+  exceptionFactory: () =>
+    new BadRequestException({
+      code: 'INVALID_CITA_ID',
+      message: 'El id de la cita debe ser un UUID válido.',
+    }),
+});
+
+@Controller('citas')
+@UseGuards(JwtAuthGuard)
+export class CitasController {
+  constructor(
+    private readonly listarCitasPorFecha: ListarCitasPorFechaUseCase,
+    private readonly reservarCita: ReservarCitaUseCase,
+    private readonly cambiarEstadoCita: CambiarEstadoCitaUseCase,
+  ) {}
+
+  @Get()
+  async listar(
+    @CurrentUser() usuario: DatosUsuarioAutenticado,
+    @Query('fecha') fecha?: string,
+  ) {
+    const data = await this.listarCitasPorFecha.execute(
+      usuario.consultorioId,
+      fecha,
+    );
+    return { data };
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  async reservar(
+    @CurrentUser() usuario: DatosUsuarioAutenticado,
+    @Body() dto: ReservarCitaHttpDto,
+  ) {
+    const datos: ReservarCitaDto = {
+      especialistaId: dto.especialistaId,
+      servicioId: dto.servicioId,
+      pacienteNombre: dto.pacienteNombre,
+      pacienteDocumento: dto.pacienteDocumento,
+      pacienteTelefono: dto.pacienteTelefono,
+      pacienteEmail: dto.pacienteEmail,
+      fechaInicio: dto.fechaInicio,
+      notas: dto.notas,
+    };
+    const data = await this.reservarCita.execute(
+      usuario.consultorioId,
+      usuario.sub,
+      datos,
+    );
+    return { data };
+  }
+
+  @Patch(':id/estado')
+  async cambiarEstado(
+    @CurrentUser() usuario: DatosUsuarioAutenticado,
+    @Param('id', uuidPipe) id: string,
+    @Body() dto: CambiarEstadoCitaHttpDto,
+  ) {
+    const datos: CambiarEstadoCitaDto = {
+      estado: dto.estado,
+      motivoCancelacion: dto.motivoCancelacion,
+    };
+    const data = await this.cambiarEstadoCita.execute(
+      usuario.consultorioId,
+      id,
+      datos,
+    );
+    return { data };
+  }
+}

@@ -1,9 +1,7 @@
 import { api, saveSession, clearSession, getSession } from './api';
 import type { AuthSession, LoginRequest, LoginResponse, UserRole } from '../types/auth';
 
-// El backend guarda el rol de recepción como RECEPCIONISTA (enum rol_usuario en SQL), pero el
-// Lenguaje Ubicuo oficial (Confluence 01) usa RECEPCION. Se normaliza aquí, en un solo lugar,
-// para que el resto de la UI trabaje siempre con los términos del glosario.
+// Normaliza el enum heredado del backend al rol oficial para que toda la UI use el mismo Lenguaje Ubicuo.
 function normalizarRol(rol: string): UserRole {
   return rol === 'ADMIN_BODEGA' ? 'ADMIN_BODEGA' : 'RECEPCION';
 }

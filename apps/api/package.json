@@ -5,7 +5,10 @@
   "scripts": {
     "start:dev": "nest start --watch",
     "build": "nest build",
-    "start:prod": "node dist/main.js"
+    "start:prod": "node dist/main.js",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:inventory:docker": "node scripts/test-inventory-docker.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.0",
@@ -24,6 +27,8 @@
     "@nestjs/cli": "^10.4.0",
     "@types/node": "^20.14.0",
     "@types/pg": "^8.11.6",
-    "typescript": "^5.5.0"
+    "@vitest/coverage-v8": "^4.1.12",
+    "typescript": "^5.5.0",
+    "vitest": "^4.1.12"
   }
 }

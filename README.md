@@ -60,13 +60,41 @@ cp .env.example .env
 npm ci
 npm run start:dev
 ```
-- **Migraciones (`database/migrations/`):** `0001_inits_schema.sql` (esquema + RLS + `EXCLUDE USING gist`) y `0002_compatibilidad_citas_login.sql`.
-- **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` (contraseña solo dev: `ClinicaDemo2026!`).
+- **Migraciones (`database/migrations/`):** `0001_inits_schema.sql` (esquema + RLS + `EXCLUDE USING gist`), `0002_compatibilidad_citas_login.sql`, `0003_inventario_movimientos.sql` (reservas de insumos por cita + auditoría de movimientos) y `0004_mfa_cuenta_demo_bodega.sql` (deshabilita MFA solo para la cuenta demo de Bodega, porque esta versión no implementa segundo factor).
+- **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` (contraseña solo dev: `ClinicaDemo2026!`), ocho insumos odontológicos y recetas para `PRO-001` y `PRO-002`. La carga es idempotente y establece el contexto RLS del consultorio demo.
 - **Endpoints v0.1.0:**
   - `GET /api/health` (`200` / `503` verificando PostgreSQL)
   - `POST /api/auth/login` (`{ accessToken, tokenType, expiresIn, user }`)
   - `GET /api/servicios` y `GET /api/especialistas` (`{ data: [...] }`, requiere Bearer JWT)
   - `GET /api/citas?fecha=YYYY-MM-DD`, `POST /api/citas` (`201` / `409 SCHEDULE_OVERLAP`) y `PATCH /api/citas/:id/estado` (`{ data }`)
+  - `GET /api/insumos`, `POST /api/insumos/:id/reponer` y `GET/PUT /api/servicios/:id/receta` (JWT requerido; escritura exclusiva de `ADMIN_BODEGA`).
+  - Las citas `PROCEDIMIENTO` comprometen Stock Disponible Real al reservar, consumen Stock Físico al completar y liberan stock al cancelar; faltantes responden `409 STOCK_INSUFICIENTE`.
+
+Si PostgreSQL ya tenía un volumen de desarrollo antes de agregar la migración `0003` y aún no la aplicaste, ejecuta:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d citamed -f - < database/migrations/0003_inventario_movimientos.sql
+```
+
+Para una base existente a la que le falte la migración `0004`, aplica solo ese archivo una vez desde la raíz del repositorio:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d citamed -f - < database/migrations/0004_mfa_cuenta_demo_bodega.sql
+```
+
+La inicialización automática de migraciones, seed y roles se ejecuta al crear un volumen nuevo. Si el volumen ya existía, carga los insumos y recetas una vez con el seed idempotente:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d citamed -f /seeds/seed.sql
+```
+
+### Pruebas de integración de inventario
+
+Desde `apps/api`, el siguiente comando inicia un PostgreSQL Docker aislado, aplica migraciones y seed, ejecuta el seed una segunda vez, imprime los conteos de insumos y recetas y prueba los endpoints junto con la reserva/consumo de stock. Al terminar elimina el contenedor y volumen de prueba:
+
+```bash
+npm run test:inventory:docker
+```
 
 ### Desarrollo local — Frontend
 ```bash
