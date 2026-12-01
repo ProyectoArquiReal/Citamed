@@ -1,9 +1,21 @@
-import { Insumo, RecetaItem } from './insumo';
+import {
+  DatosActualizarInsumo,
+  DatosCrearInsumo,
+  Insumo,
+  RecetaItem,
+} from './insumo';
 
 // Contrato de persistencia del contexto Inventario. Tx es un puerto genérico:
 // el dominio no conoce PoolClient, PostgreSQL ni NestJS.
 export interface RepositorioInventario<Tx = unknown> {
   listarInsumos(consultorioId: string): Promise<Insumo[]>;
+  crearInsumo?(consultorioId: string, datos: DatosCrearInsumo): Promise<Insumo>;
+  actualizarInsumo?(
+    consultorioId: string,
+    insumoId: string,
+    datos: DatosActualizarInsumo,
+  ): Promise<Insumo>;
+  eliminarInsumo?(consultorioId: string, insumoId: string): Promise<{ id: string }>;
   reponerInsumo(
     consultorioId: string,
     insumoId: string,

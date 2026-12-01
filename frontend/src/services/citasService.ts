@@ -115,6 +115,52 @@ export async function listarCitasPorFecha(fecha: string): Promise<CitaResumen[]>
   return response.data.data;
 }
 
+export interface FiltrosCitasRango {
+  especialistaId?: string;
+  servicioId?: string;
+  estado?: string;
+  q?: string;
+}
+
+// GET /api/citas?desde=YYYY-MM-DD&hasta=YYYY-MM-DD → consulta por semana, mes, año o rango libre.
+export async function listarCitasPorRango(
+  desde: string,
+  hasta: string,
+  filtros: FiltrosCitasRango = {},
+): Promise<CitaResumen[]> {
+  if (USANDO_MOCKS) {
+    await esperar(300);
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    const q = filtros.q?.trim().toLowerCase();
+    return citasMock
+      .filter((c) => {
+        const f = fechaLocal(c.fechaInicio);
+        if (f < desde || f > hasta) return false;
+        if (filtros.especialistaId && c.especialista.id !== filtros.especialistaId) return false;
+        if (filtros.servicioId && c.servicio.id !== filtros.servicioId) return false;
+        if (filtros.estado && c.estado !== filtros.estado) return false;
+        if (q) {
+          const texto = `${c.pacienteNombre} ${c.codigo} ${c.pacienteTelefono} ${c.especialista.nombreCompleto} ${c.servicio.nombre}`.toLowerCase();
+          if (!texto.includes(q)) return false;
+        }
+        return true;
+      })
+      .map((c) => ({ ...c }));
+  }
+
+  const response = await api.get<ApiDataResponse<CitaResumen[]>>('/citas', {
+    params: {
+      desde,
+      hasta,
+      ...(filtros.especialistaId ? { especialistaId: filtros.especialistaId } : {}),
+      ...(filtros.servicioId ? { servicioId: filtros.servicioId } : {}),
+      ...(filtros.estado ? { estado: filtros.estado } : {}),
+      ...(filtros.q?.trim() ? { q: filtros.q.trim() } : {}),
+    },
+  });
+  return response.data.data;
+}
+
 // Motivo entendible por el que no se registró la reserva.
 function motivoReservaNoRegistrada(error: unknown): string {
   const status = axios.isAxiosError(error) ? error.response?.status : undefined;

@@ -1,6 +1,7 @@
 import type { CitaResumen } from '../types/agenda';
 
-export const DIRECCION_CONSULTORIO_MOCK = 'Dirección de prueba, Quito, Ecuador';
+// Dirección oficial del consultorio alineada con database/seeds/seed.sql.
+export const DIRECCION_CONSULTORIO_MOCK = 'Av. Amazonas N34-120 y República, Quito';
 
 export const CITA_COMPROBANTE_MOCK: Pick<
   CitaResumen,

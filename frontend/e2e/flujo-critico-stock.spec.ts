@@ -5,6 +5,10 @@ import { expect, test, type Page } from '@playwright/test';
 //   Login → Reserva con la ÚLTIMA unidad en stock → Bloqueo en segundo intento (409)
 //         → Cancelación del primer turno → Validación de liberación de stock.
 //
+// El segundo intento se prueba en las DOS barreras:
+//   a) Servidor: otra recepcionista ya tenía el formulario lleno cuando se fue la última unidad → 409.
+//   b) Pantalla: quien entra después ve "Stock insuficiente" y no puede avanzar.
+//
 // Corre contra el backend REAL (necesita ACM-19: inventario en 2 fases con SELECT ... FOR UPDATE).
 // Precondición: cargar e2e/fixtures/ultima-unidad.sql (deja 1 sola unidad del insumo de prueba
 // y una receta que consume exactamente 1). Variables:
@@ -39,8 +43,8 @@ async function disponibleReal(page: Page): Promise<number> {
 // Título de la tarjeta que aparece solo cuando la reserva se guardó (ACM-9). En un único lugar a propósito.
 const comprobante = (page: Page) => page.getByText('Comprobante de cita', { exact: true });
 
-// Recorre el flujo guiado de 3 pasos de /agendar (ACM-8 / ACM-23): Servicio -> Paciente -> Agenda.
-async function reservar(page: Page, paciente: string, especialista: number, franja: number) {
+// Recorre /agendar (ACM-8 / ACM-23: Servicio -> Paciente -> Agenda) y se detiene justo antes de confirmar.
+async function llenarReserva(page: Page, paciente: string, especialista: number, franja: number) {
   await page.goto('/agendar');
   await page.getByRole('button', { name: new RegExp(SERVICIO) }).click();
   await page.getByRole('button', { name: 'Continuar: datos del paciente' }).click();
@@ -50,10 +54,14 @@ async function reservar(page: Page, paciente: string, especialista: number, fran
   await page.getByRole('button', { name: /^\d{2}\/\d{2}\/\d{4}$/ }).first().click(); // mañana
   await page.locator('section button:has(p.font-medium)').nth(especialista).click(); // tarjetas de especialista
   await page.getByRole('button', { name: /^\d{2}:\d{2}$/ }).nth(franja).click();
-  await page.getByRole('button', { name: 'Confirmar cita' }).click();
 }
 
-test('Bloqueo Preventivo: última unidad, segundo intento bloqueado y liberación al cancelar', async ({ page }) => {
+const confirmar = (page: Page) => page.getByRole('button', { name: 'Confirmar cita' }).click();
+
+const respuestaReserva = (page: Page) =>
+  page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/citas'));
+
+test('Bloqueo Preventivo: última unidad, segundo intento bloqueado y liberación al cancelar', async ({ page, context }) => {
   const sufijo = Date.now().toString().slice(-5);
   const paciente1 = `E2E Paciente Uno ${sufijo}`;
   const paciente2 = `E2E Paciente Dos ${sufijo}`;
@@ -63,7 +71,7 @@ test('Bloqueo Preventivo: última unidad, segundo intento bloqueado y liberació
     await page.goto('/login');
     await page.locator('#email').fill(EMAIL);
     await page.locator('#password').fill(PASSWORD!);
-    await page.getByRole('button', { name: 'Iniciar Sesión' }).click();
+    await page.getByRole('button', { name: /Iniciar sesión/i }).click();
     await expect(page).toHaveURL(/\/agenda$/);
   });
 
@@ -73,19 +81,44 @@ test('Bloqueo Preventivo: última unidad, segundo intento bloqueado y liberació
     expect(inicial, 'Cargar e2e/fixtures/ultima-unidad.sql antes de ejecutar').toBe(1);
   });
 
+  // Segunda recepcionista (misma sesión, otra pestaña): llena su formulario mientras aún hay stock.
+  // Usa otro especialista y horario para que el 409 sea por STOCK y no por solapamiento.
+  const segunda = await context.newPage();
+  await test.step('Precondición: otra recepcionista tiene el formulario listo', async () => {
+    await llenarReserva(segunda, paciente2, 1, 1);
+  });
+
   await test.step('2. Reserva con la última unidad → 201 y stock comprometido', async () => {
-    await reservar(page, paciente1, 0, 0);
+    await page.bringToFront();
+    await llenarReserva(page, paciente1, 0, 0);
+    const respuesta = respuestaReserva(page);
+    await confirmar(page);
+    expect((await respuesta).status()).toBe(201);
     await expect(comprobante(page)).toBeVisible();
     expect(await disponibleReal(page)).toBe(0);
     await expect(page.getByRole('row').filter({ hasText: INSUMO })).toContainText('Reposición requerida');
   });
 
-  await test.step('3. Segundo intento (otro especialista y horario) → 409 stock insuficiente', async () => {
-    // Otro especialista/franja para que el 409 sea por STOCK y no por solapamiento de horario.
-    await reservar(page, paciente2, 1, 1);
-    await expect(page.getByRole('alert')).toBeVisible();
-    await expect(comprobante(page)).toHaveCount(0);
+  await test.step('3a. Segundo intento simultáneo → el servidor responde 409 STOCK_INSUFICIENTE', async () => {
+    await segunda.bringToFront();
+    const respuesta = respuestaReserva(segunda);
+    await confirmar(segunda);
+    const rechazada = await respuesta;
+    expect(rechazada.status()).toBe(409);
+    expect(JSON.stringify(await rechazada.json())).toContain('STOCK_INSUFICIENTE');
+    await expect(segunda.getByRole('alert')).toBeVisible();
+    await expect(comprobante(segunda)).toHaveCount(0);
+    await segunda.close();
+    await page.bringToFront();
     expect(await disponibleReal(page)).toBe(0);
+  });
+
+  await test.step('3b. Intento posterior → la pantalla lo bloquea antes de enviar', async () => {
+    await page.goto('/agendar');
+    const tarjeta = page.getByRole('button', { name: new RegExp(SERVICIO) });
+    await expect(tarjeta).toContainText('Stock insuficiente');
+    await tarjeta.click();
+    await expect(page.getByRole('button', { name: 'Continuar: datos del paciente' })).toBeDisabled();
   });
 
   await test.step('4. Cancelación del primer turno en /agenda', async () => {

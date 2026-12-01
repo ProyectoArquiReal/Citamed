@@ -4,6 +4,7 @@ import type { Servicio } from "../../types/agenda";
 import type { Insumo, RecetaItem } from "../../types/inventario";
 import { guardarReceta, listarProcedimientos, obtenerReceta, MENSAJES_INVENTARIO } from "../../services/inventarioService";
 import { mensajeDeError } from "../../services/citasService";
+import { esCantidadRecetaValida } from "../../utils/stock";
 import Aviso, { type TipoAviso } from "../atoms/Aviso";
 import Esqueleto from "../molecules/Esqueleto";
 import PanelMensaje from "../molecules/PanelMensaje";
@@ -90,7 +91,7 @@ export default function EditorReceta({ insumos, puedeEditar }: Props) {
     setItems((lista) => lista.map((it, i) => (i === indice ? { ...it, ...cambio } : it)));
   }
 
-  const itemsValidos = items.every((it) => Number.isInteger(it.cantidadRequerida) && it.cantidadRequerida > 0);
+  const itemsValidos = items.every((it) => esCantidadRecetaValida(it.cantidadRequerida));
 
   async function guardar() {
     if (!itemsValidos) return;
@@ -99,7 +100,8 @@ export default function EditorReceta({ insumos, puedeEditar }: Props) {
     try {
       await guardarReceta(servicioId, items);
       const nombre = procedimientos.find((p) => p.id === servicioId)?.nombre ?? "procedimiento";
-      setAviso({ tipo: "ok", texto: `Receta de ${nombre} guardada (${items.length} insumos).` });
+      const unidadInsumo = items.length === 1 ? "insumo" : "insumos";
+      setAviso({ tipo: "ok", texto: `Receta de ${nombre} guardada (${items.length} ${unidadInsumo}).` });
     } catch (e) {
       setAviso({ tipo: "error", texto: mensajeDeError(e, MENSAJES_INVENTARIO) });
     } finally {
@@ -167,8 +169,8 @@ export default function EditorReceta({ insumos, puedeEditar }: Props) {
                   {puedeEditar ? (
                     <input
                       type="number"
-                      min={1}
-                      step={1}
+                      min={0.001}
+                      step="any"
                       value={it.cantidadRequerida}
                       onChange={(e) => actualizarItem(indice, { cantidadRequerida: Number(e.target.value) })}
                       className="w-20 rounded-lg border border-slate-200 px-2 py-1.5 text-right text-sm"
@@ -191,7 +193,7 @@ export default function EditorReceta({ insumos, puedeEditar }: Props) {
             </ul>
           )}
 
-          {!itemsValidos && <p className="text-xs text-rose-600">Cada cantidad debe ser un número entero mayor a 0.</p>}
+          {!itemsValidos && <p className="text-xs text-rose-600">Cada cantidad debe ser mayor a 0 y tener hasta 3 decimales.</p>}
 
           {puedeEditar && (
             <div className="flex flex-wrap justify-between gap-2">

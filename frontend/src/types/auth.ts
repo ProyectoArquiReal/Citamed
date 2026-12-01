@@ -1,4 +1,19 @@
-export type UserRole = 'RECEPCION' | 'ADMIN_BODEGA';
+export type UserRole =
+  | 'OWNER'
+  | 'ADMIN'
+  | 'RECEPCION'
+  | 'ADMIN_BODEGA'
+  | 'ESPECIALISTA';
+
+export type PermisoSistema =
+  | 'agenda:ver'
+  | 'agenda:gestionar'
+  | 'citas:agendar'
+  | 'inventario:ver'
+  | 'inventario:gestionar'
+  | 'especialistas:gestionar'
+  | 'servicios:gestionar'
+  | 'usuarios:gestionar';
 
 // Sesión interna guardada en localStorage (la usa el interceptor JWT de api.ts).
 export interface AuthSession {
@@ -6,6 +21,7 @@ export interface AuthSession {
   role: UserRole;
   email: string;
   nombre?: string;
+  permisos?: PermisoSistema[];
 }
 
 export interface LoginRequest {
@@ -13,7 +29,14 @@ export interface LoginRequest {
   password: string;
 }
 
-// Respuesta oficial de POST /api/auth/login (Confluence 00 §1.1).
+export interface RegisterRequest {
+  nombreCompleto: string;
+  email: string;
+  password: string;
+  rol?: 'RECEPCION' | 'ADMIN_BODEGA' | 'ESPECIALISTA';
+}
+
+// Respuesta oficial de POST /api/auth/login y POST /api/auth/register.
 export interface LoginResponse {
   accessToken: string;
   tokenType: 'Bearer';
@@ -24,5 +47,6 @@ export interface LoginResponse {
     email: string;
     nombreCompleto: string;
     rol: string;
+    permisos?: PermisoSistema[];
   };
 }

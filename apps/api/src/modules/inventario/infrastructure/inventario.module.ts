@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigurarRecetaUseCase } from '../application/configurar-receta.use-case';
+import { GestionarInsumoUseCase } from '../application/gestionar-insumo.use-case';
 import { GestionarStockCitaUseCase } from '../application/gestionar-stock-cita.use-case';
 import { INVENTARIO_REPOSITORY } from '../application/inventario.tokens';
 import { ListarInsumosUseCase } from '../application/listar-insumos.use-case';
@@ -15,6 +16,7 @@ import { PostgresInventarioRepository } from './postgres-inventario.repository';
     { provide: INVENTARIO_REPOSITORY, useExisting: PostgresInventarioRepository },
     ListarInsumosUseCase,
     ReponerInsumoUseCase,
+    GestionarInsumoUseCase,
     ObtenerRecetaUseCase,
     ConfigurarRecetaUseCase,
     GestionarStockCitaUseCase,
