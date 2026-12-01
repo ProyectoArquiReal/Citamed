@@ -113,12 +113,13 @@ jobs:
             PG_DB="${PG_DB:-citamed}"
 
             # 0003 no usa IF NOT EXISTS; solo se aplica si la tabla aún no existe en volúmenes previos.
+            # Se redirige </dev/null en cada exec -T para no consumir el stdin del heredoc `bash -s`.
             HAS_0003="$(docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod exec -T postgres \
-              psql -tAc "SELECT to_regclass('public.cita_insumo_reservas') IS NOT NULL;" -U "$PG_USER" -d "$PG_DB" | tr -d '[:space:]')"
+              psql -tAc "SELECT to_regclass('public.cita_insumo_reservas') IS NOT NULL;" -U "$PG_USER" -d "$PG_DB" </dev/null | tr -d '[:space:]')"
             if [ "$HAS_0003" != "t" ]; then
               echo ">>> Aplicando migración 0003_inventario_movimientos.sql..."
               docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod exec -T postgres \
-                psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -f /migrations/0003_inventario_movimientos.sql
+                psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -f /migrations/0003_inventario_movimientos.sql </dev/null
             fi
 
             # 0004, 0005 y seed.sql son idempotentes; los GRANT garantizan acceso de agenda_app a tablas nuevas.
@@ -128,12 +129,12 @@ jobs:
               /seeds/seed.sql; do
               echo ">>> Aplicando $sql_file..."
               docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod exec -T postgres \
-                psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -f "$sql_file"
+                psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -f "$sql_file" </dev/null
             done
 
             docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod exec -T postgres \
               psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -c \
-              "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO agenda_app; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO agenda_app;"
+              "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO agenda_app; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO agenda_app;" </dev/null
 
             echo ">>> Limpiando imágenes huérfanas para cuidar el disco..."
             docker image prune -f
