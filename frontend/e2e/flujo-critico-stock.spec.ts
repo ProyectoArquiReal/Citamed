@@ -43,10 +43,10 @@ const comprobante = (page: Page) => page.getByText('Comprobante de cita', { exac
 async function reservar(page: Page, paciente: string, especialista: number, franja: number) {
   await page.goto('/agendar');
   await page.getByRole('button', { name: new RegExp(SERVICIO) }).click();
-  await page.getByRole('button', { name: 'Continuar con los datos del paciente' }).click();
+  await page.getByRole('button', { name: 'Continuar: datos del paciente' }).click();
   await page.locator('#pacienteNombre').fill(paciente);
   await page.locator('#pacienteTelefono').fill('+593990000000');
-  await page.getByRole('button', { name: 'Elegir fecha y especialista' }).click();
+  await page.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }).click();
   await page.getByRole('button', { name: /^\d{2}\/\d{2}\/\d{4}$/ }).first().click(); // mañana
   await page.locator('section button:has(p.font-medium)').nth(especialista).click(); // tarjetas de especialista
   await page.getByRole('button', { name: /^\d{2}:\d{2}$/ }).nth(franja).click();
