@@ -10,6 +10,7 @@ Plataforma **Micro-SaaS B2B** diseñada para consultorios odontológicos, estét
 - **Confluence (Documentación AI-Ready `ADCM`):** https://uce-team-zvbuh0am.atlassian.net/wiki/spaces/ADCM/overview
 - **Guía de Defensa DevOps & Arquitectura (desde 0):** [docs/GUIA_DEFENSA_DEVOPS.md](docs/GUIA_DEFENSA_DEVOPS.md)
 - **Monitoreo SLA, Minutos CI/CD y GitHub Education:** [docs/MONITOREO_SLA_Y_CICD.md](docs/MONITOREO_SLA_Y_CICD.md)
+- **Persistencia políglota y pruebas backend:** [docs/PERSISTENCIA_POLIGLOTA.md](docs/PERSISTENCIA_POLIGLOTA.md) · [docs/PRUEBAS_BACKEND.md](docs/PRUEBAS_BACKEND.md)
 
 ---
 
@@ -26,8 +27,8 @@ Plataforma **Micro-SaaS B2B** diseñada para consultorios odontológicos, estét
 | :--- | :--- | :--- |
 | **SQL Relacional** | **PostgreSQL 16** | Núcleo transaccional ACID: citas, anti-solapamiento (`EXCLUDE USING gist`), RLS multi-tenant e inventario en 2 fases (`FOR UPDATE`). |
 | **NoSQL Key-Value** | **Redis 7** | Caché de catálogos (`servicios`, `especialistas`) y rate-limiting en `/api/auth/login`. |
-| **Multimedia / Objetos** | **MinIO (S3)** | Almacenamiento de comprobantes PDF de cita y adjuntos clínicos fuera de la BD relacional. |
-| **Búsqueda Full-Text** | **Elasticsearch 8** *(perfil `search`)* | Búsqueda tolerante a errores tipográficos de pacientes y códigos `CITA-XXX` (con fallback a PostgreSQL FTS en servidores ≤ 1 GB RAM). |
+| **Multimedia / Objetos** | **MinIO (S3)** | Almacenamiento privado de comprobantes PDF de cita; PostgreSQL guarda solo la clave del objeto. |
+| **Búsqueda Full-Text** | **PostgreSQL FTS** | Búsqueda en español de pacientes y códigos `CITA-XXX`; Elasticsearch queda opcional para evolución futura. |
 
 ---
 
@@ -54,21 +55,23 @@ Citamed/
 
 ### Desarrollo local — Base de Datos y Backend (`apps/api`)
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres redis minio
 cd apps/api
 cp .env.example .env
 npm ci
 npm run start:dev
 ```
-- **Migraciones (`database/migrations/`):** `0001_inits_schema.sql` (esquema + RLS + `EXCLUDE USING gist`), `0002_compatibilidad_citas_login.sql`, `0003_inventario_movimientos.sql` (reservas de insumos por cita + auditoría de movimientos) y `0004_mfa_cuenta_demo_bodega.sql` (deshabilita MFA solo para la cuenta demo de Bodega, porque esta versión no implementa segundo factor).
+- **Migraciones (`database/migrations/`):** `0001_inits_schema.sql` (esquema + RLS + `EXCLUDE USING gist`), `0002_compatibilidad_citas_login.sql`, `0003_inventario_movimientos.sql` (reservas de insumos por cita + auditoría de movimientos), `0004_mfa_cuenta_demo_bodega.sql` y `0005_persistencia_poliglota.sql` (clave del adjunto e índices FTS).
 - **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` (contraseña solo dev: `ClinicaDemo2026!`).
 - **Endpoints v0.1.0:**
   - `GET /api/health` (`200` / `503` verificando PostgreSQL)
   - `POST /api/auth/login` (`{ accessToken, tokenType, expiresIn, user }`)
   - `GET /api/servicios` y `GET /api/especialistas` (`{ data: [...] }`, requiere Bearer JWT)
   - `GET /api/citas?fecha=YYYY-MM-DD`, `POST /api/citas` (`201` / `409 SCHEDULE_OVERLAP`) y `PATCH /api/citas/:id/estado` (`{ data }`)
+  - `POST /api/citas/:id/adjunto` y `GET /api/citas/:id/adjunto` (PDF multipart y descarga autenticada); `GET /api/busqueda?q=...` (código CITA o texto del paciente).
   - `GET /api/insumos`, `POST /api/insumos/:id/reponer` y `GET/PUT /api/servicios/:id/receta` (JWT requerido; escritura exclusiva de `ADMIN_BODEGA`).
   - Las citas `PROCEDIMIENTO` comprometen Stock Disponible Real al reservar, consumen Stock Físico al completar y liberan stock al cancelar; faltantes responden `409 STOCK_INSUFICIENTE`.
+- **Redis:** cachea catálogos por consultorio durante 60 s y limita el login a cinco intentos por correo cada 15 min. Si Redis no está disponible, el rate limit continúa con estado local del proceso.
 
 Si PostgreSQL ya tenía un volumen de desarrollo antes de agregar la migración `0003` y aún no la aplicaste, ejecuta:
 
@@ -82,6 +85,12 @@ Para una base existente a la que le falte la migración `0004`, aplica solo ese 
 docker compose exec -T postgres psql -U postgres -d citamed -f - < database/migrations/0004_mfa_cuenta_demo_bodega.sql
 ```
 
+Para un volumen de PostgreSQL existente al que le falte T1.8, aplica también `0005` una vez:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d citamed -f - < database/migrations/0005_persistencia_poliglota.sql
+```
+
 ### Desarrollo local — Frontend
 ```bash
 cd frontend
@@ -89,6 +98,10 @@ cp .env.example .env
 npm ci
 npm run dev
 ```
+
+### Pruebas de backend
+
+Desde `apps/api`, ejecuta `npm test` y `npm run test:coverage`. Para levantar PostgreSQL, Redis y S3 compatible desechables y probar concurrencia, búsqueda, PDF y rate limit, ejecuta `npm run test:integration:docker`. Consulta [docs/PRUEBAS_BACKEND.md](docs/PRUEBAS_BACKEND.md).
 
 ### Producción / Staging — Stack Completo con Docker Compose + SSL
 ```bash

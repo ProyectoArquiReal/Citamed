@@ -7,7 +7,9 @@
     "build": "nest build",
     "start:prod": "node dist/main.js",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:integration": "vitest run --config vitest.integration.config.mts",
+    "test:integration:docker": "node scripts/test-integration-docker.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.0",
@@ -18,15 +20,21 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "dotenv": "^16.4.5",
+    "minio": "^8.0.5",
+    "multer": "^2.0.2",
     "pg": "^8.13.0",
     "reflect-metadata": "^0.2.2",
+    "redis": "^5.8.2",
     "rxjs": "^7.8.1"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.4.0",
+    "@types/multer": "^2.0.0",
     "@types/node": "^20.14.0",
     "@types/pg": "^8.11.6",
     "@vitest/coverage-v8": "^4.1.12",
+    "@types/supertest": "^6.0.3",
+    "supertest": "^7.1.4",
     "typescript": "^5.5.0",
     "vitest": "^4.1.12"
   }

@@ -10,8 +10,12 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
   UseGuards,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { CurrentUser } from '../../../../shared/auth/current-user.decorator';
 import { DatosUsuarioAutenticado } from '../../../../shared/auth/auth.types';
 import { JwtAuthGuard } from '../../../../shared/auth/jwt-auth.guard';
@@ -22,6 +26,10 @@ import { ListarCitasPorFechaUseCase } from '../../application/use-cases/listar-c
 import { ReservarCitaUseCase } from '../../application/use-cases/reservar-cita.use-case';
 import { ReservarCitaHttpDto } from './dto/reservar-cita-http.dto';
 import { CambiarEstadoCitaHttpDto } from './dto/cambiar-estado-cita-http.dto';
+import { GuardarAdjuntoCitaUseCase } from '../../application/use-cases/guardar-adjunto-cita.use-case';
+import { ApplicationError } from '../../../../shared/application/application-error';
+
+const TAMANO_MAXIMO_ADJUNTO = 10 * 1024 * 1024;
 
 const uuidPipe = new ParseUUIDPipe({
   exceptionFactory: () =>
@@ -38,6 +46,7 @@ export class CitasController {
     private readonly listarCitasPorFecha: ListarCitasPorFechaUseCase,
     private readonly reservarCita: ReservarCitaUseCase,
     private readonly cambiarEstadoCita: CambiarEstadoCitaUseCase,
+    private readonly guardarAdjuntoCita: GuardarAdjuntoCitaUseCase,
   ) {}
 
   @Get()
@@ -92,5 +101,38 @@ export class CitasController {
       datos,
     );
     return { data };
+  }
+
+  @Post(':id/adjunto')
+  @UseInterceptors(
+    FileInterceptor('archivo', { limits: { fileSize: TAMANO_MAXIMO_ADJUNTO } }),
+  )
+  async cargarAdjunto(
+    @CurrentUser() usuario: DatosUsuarioAutenticado,
+    @Param('id', uuidPipe) id: string,
+    @UploadedFile() archivo?: Express.Multer.File,
+  ) {
+    if (!archivo) {
+      throw new ApplicationError(400, 'INVALID_CITA_ATTACHMENT', 'Adjunta un archivo PDF.');
+    }
+    const data = await this.guardarAdjuntoCita.execute(
+      usuario.consultorioId,
+      id,
+      archivo.buffer,
+      archivo.mimetype,
+    );
+    return { data };
+  }
+
+  @Get(':id/adjunto')
+  async descargarAdjunto(
+    @CurrentUser() usuario: DatosUsuarioAutenticado,
+    @Param('id', uuidPipe) id: string,
+  ) {
+    const contenido = await this.guardarAdjuntoCita.abrir(usuario.consultorioId, id);
+    return new StreamableFile(contenido, {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${id}.pdf"`,
+    });
   }
 }

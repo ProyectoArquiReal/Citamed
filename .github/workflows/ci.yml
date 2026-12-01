@@ -118,6 +118,11 @@ jobs:
         working-directory: apps/api
         run: npm run test:coverage
 
+      - name: Probar integración con PostgreSQL, Redis y S3 compatible en Docker
+        if: steps.check_api.outputs.exists == 'true'
+        working-directory: apps/api
+        run: npm run test:integration:docker
+
       - name: Publicar reporte de cobertura backend para SonarCloud
         if: steps.check_api.outputs.exists == 'true'
         uses: actions/upload-artifact@v4

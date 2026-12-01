@@ -25,13 +25,18 @@ function crearFlujoAcceso(mfaHabilitado: boolean) {
   const emisorToken = {
     emitir: vi.fn().mockResolvedValue('access-token'),
   };
+  const intentosInicioSesion = {
+    incrementar: vi.fn().mockResolvedValue(1),
+    limpiar: vi.fn().mockResolvedValue(undefined),
+  };
   const useCase = new IniciarSesionUseCase(
     usuarioRepository,
     verificadorContrasena,
     emisorToken,
+    intentosInicioSesion,
   );
   const controller = new AccesoController(useCase);
-  return { useCase, controller, usuarioRepository, emisorToken };
+  return { useCase, controller, usuarioRepository, emisorToken, intentosInicioSesion };
 }
 
 describe('IniciarSesionUseCase y AccesoController', () => {
@@ -52,7 +57,7 @@ describe('IniciarSesionUseCase y AccesoController', () => {
   });
 
   it('permite ingresar al usuario de Bodega demo cuando su MFA está deshabilitado y mantiene contrato user', async () => {
-    const { controller, emisorToken } = crearFlujoAcceso(false);
+    const { controller, emisorToken, intentosInicioSesion } = crearFlujoAcceso(false);
 
     await expect(
       controller.iniciarSesionUsuario({
@@ -64,5 +69,16 @@ describe('IniciarSesionUseCase y AccesoController', () => {
       user: { rol: 'ADMIN_BODEGA' },
     });
     expect(emisorToken.emitir).toHaveBeenCalledOnce();
+    expect(intentosInicioSesion.limpiar).toHaveBeenCalledWith('bodega@sonrisaintegral.ec');
+  });
+
+  it('rechaza el sexto intento antes de consultar usuarios', async () => {
+    const { useCase, usuarioRepository, intentosInicioSesion } = crearFlujoAcceso(false);
+    intentosInicioSesion.incrementar.mockResolvedValue(6);
+
+    await expect(
+      useCase.execute({ correoElectronico: 'login@example.test', contrasena: 'wrong' }),
+    ).rejects.toMatchObject({ statusCode: 429, code: 'LOGIN_RATE_LIMITED' });
+    expect(usuarioRepository.buscarUsuariosActivosPorCorreo).not.toHaveBeenCalled();
   });
 });
