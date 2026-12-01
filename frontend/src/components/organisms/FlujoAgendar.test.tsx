@@ -94,7 +94,7 @@ async function completarHastaPaso3(
     await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
   );
   await user.click(
-    screen.getByRole('button', { name: 'Continuar con los datos del paciente' }),
+    screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
   );
 
   await user.type(screen.getByLabelText('Nombre completo *'), '  Ana Pérez  ');
@@ -102,7 +102,9 @@ async function completarHastaPaso3(
   if (documento) {
     await user.type(screen.getByLabelText('Documento de identidad (opcional)'), documento);
   }
-  await user.click(screen.getByRole('button', { name: 'Elegir fecha y especialista' }));
+  await user.click(
+    screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+  );
 
   await user.click(screen.getByRole('button', { name: '02/12/2026' }));
   await user.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
@@ -131,7 +133,9 @@ describe('FlujoAgendar', () => {
     expect(screen.getByText('Comprobante de cita')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Agendar otra cita' }));
-    expect(await screen.findByRole('heading', { name: /Paso 1: Selecciona/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Selecciona un servicio clínico' }),
+    ).toBeInTheDocument();
   });
 
   it('bloquea horarios ocupados en el Paso 3 cuando existen citas activas', async () => {
@@ -143,11 +147,13 @@ describe('FlujoAgendar', () => {
       await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
     );
     await user.click(
-      screen.getByRole('button', { name: 'Continuar con los datos del paciente' }),
+      screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
     );
     await user.type(screen.getByLabelText('Nombre completo *'), 'Ana Pérez');
     await user.type(screen.getByLabelText('Teléfono *'), '+593999123456');
-    await user.click(screen.getByRole('button', { name: 'Elegir fecha y especialista' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+    );
     await user.click(screen.getByRole('button', { name: '02/12/2026' }));
     await user.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
 
@@ -166,11 +172,13 @@ describe('FlujoAgendar', () => {
       await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
     );
     await user.click(
-      screen.getByRole('button', { name: 'Continuar con los datos del paciente' }),
+      screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
     );
     await user.type(screen.getByLabelText('Nombre completo *'), 'Ana Pérez');
     await user.type(screen.getByLabelText('Teléfono *'), '+593999123456');
-    await user.click(screen.getByRole('button', { name: 'Elegir fecha y especialista' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+    );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'No se pudo consultar la agenda de esta fecha',
@@ -229,11 +237,15 @@ describe('FlujoAgendar', () => {
       await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
     );
     await user.click(
-      screen.getByRole('button', { name: 'Continuar con los datos del paciente' }),
+      screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
     );
 
-    expect(screen.getByRole('button', { name: 'Elegir fecha y especialista' })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Volver a servicios' }));
-    expect(screen.getByRole('heading', { name: /Paso 1: Selecciona/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+    ).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Cambiar servicio' }));
+    expect(
+      screen.getByRole('heading', { name: 'Selecciona un servicio clínico' }),
+    ).toBeInTheDocument();
   });
 });

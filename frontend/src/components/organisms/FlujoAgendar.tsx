@@ -458,7 +458,7 @@ export default function FlujoAgendar() {
       {pasoActual === 1 && (
         <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">
-            Paso 1: Selecciona el servicio clínico
+            Selecciona un servicio clínico
           </h2>
 
           {cargandoCatalogos ? (
@@ -523,7 +523,7 @@ export default function FlujoAgendar() {
               onClick={() => setPasoActual(2)}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Continuar con los datos del paciente
+              Continuar: datos del paciente
             </button>
           </div>
         </div>
@@ -533,7 +533,7 @@ export default function FlujoAgendar() {
       {pasoActual === 2 && (
         <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">
-            Paso 2: Datos del paciente
+            Ingresa los datos del paciente
           </h2>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -591,7 +591,7 @@ export default function FlujoAgendar() {
               onClick={() => setPasoActual(1)}
               className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
-              Volver a servicios
+              Cambiar servicio
             </button>
             <button
               type="button"
@@ -602,7 +602,7 @@ export default function FlujoAgendar() {
               }}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Elegir fecha y especialista
+              Continuar: elegir fecha y especialista
             </button>
           </div>
         </div>
@@ -612,7 +612,7 @@ export default function FlujoAgendar() {
       {pasoActual === 3 && (
         <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">
-            Paso 3: Elige fecha y especialista
+            Elige fecha, especialista y horario disponible
           </h2>
 
           <div className="rounded-lg bg-slate-50 p-3.5 text-xs text-slate-700">
