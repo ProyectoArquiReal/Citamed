@@ -20,7 +20,9 @@ La regla de **Bloqueo Preventivo** del dominio (*Documentación 100% no fake*):
 
 1. **Login** como recepcionista (un solo login: `/auth/login` tiene rate-limit en Redis).
 2. **Reserva con la última unidad** en stock → `201 Created`; Disponible Real pasa de 1 a 0.
-3. **Segundo intento** (otro especialista y horario, para descartar solapamiento) → **`409 Conflict`** por stock insuficiente.
+3. **Segundo intento**, en las dos barreras:
+   - **Servidor:** otra recepcionista (segunda pestaña, otro especialista y horario) ya tenía el formulario lleno → **`409 Conflict` `STOCK_INSUFICIENTE`**.
+   - **Pantalla:** quien entra después ve **"Stock insuficiente"** y el botón para continuar está deshabilitado.
 4. **Cancelación** del primer turno desde `/agenda`.
 5. **Validación de liberación**: Disponible Real vuelve a 1.
 
