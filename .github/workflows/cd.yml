@@ -106,6 +106,35 @@ jobs:
               $PROFILE_FLAG \
               up -d --build --remove-orphans
 
+            echo ">>> Aplicando migraciones v0.2.0 (0003-0005), seed idempotente y permisos RLS..."
+            PG_USER="$(grep -E '^POSTGRES_USER=' infra/docker/.env.prod | tail -n1 | cut -d= -f2- || true)"
+            PG_DB="$(grep -E '^POSTGRES_DB=' infra/docker/.env.prod | tail -n1 | cut -d= -f2- || true)"
+            PG_USER="${PG_USER:-postgres}"
+            PG_DB="${PG_DB:-citamed}"
+
+            # 0003 no usa IF NOT EXISTS; solo se aplica si la tabla aún no existe en volúmenes previos.
+            HAS_0003="$(docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod exec -T postgres \
+              psql -tAc "SELECT to_regclass('public.cita_insumo_reservas') IS NOT NULL;" -U "$PG_USER" -d "$PG_DB" | tr -d '[:space:]')"
+            if [ "$HAS_0003" != "t" ]; then
+              echo ">>> Aplicando migración 0003_inventario_movimientos.sql..."
+              docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod exec -T postgres \
+                psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -f /migrations/0003_inventario_movimientos.sql
+            fi
+
+            # 0004, 0005 y seed.sql son idempotentes; los GRANT garantizan acceso de agenda_app a tablas nuevas.
+            for sql_file in \
+              /migrations/0004_mfa_cuenta_demo_bodega.sql \
+              /migrations/0005_persistencia_poliglota.sql \
+              /seeds/seed.sql; do
+              echo ">>> Aplicando $sql_file..."
+              docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod exec -T postgres \
+                psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -f "$sql_file"
+            done
+
+            docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod exec -T postgres \
+              psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -c \
+              "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO agenda_app; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO agenda_app;"
+
             echo ">>> Limpiando imágenes huérfanas para cuidar el disco..."
             docker image prune -f
 
