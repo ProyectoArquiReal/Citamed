@@ -100,7 +100,8 @@ export default function EditorReceta({ insumos, puedeEditar }: Props) {
     try {
       await guardarReceta(servicioId, items);
       const nombre = procedimientos.find((p) => p.id === servicioId)?.nombre ?? "procedimiento";
-      setAviso({ tipo: "ok", texto: `Receta de ${nombre} guardada (${items.length} insumos).` });
+      const unidadInsumo = items.length === 1 ? "insumo" : "insumos";
+      setAviso({ tipo: "ok", texto: `Receta de ${nombre} guardada (${items.length} ${unidadInsumo}).` });
     } catch (e) {
       setAviso({ tipo: "error", texto: mensajeDeError(e, MENSAJES_INVENTARIO) });
     } finally {

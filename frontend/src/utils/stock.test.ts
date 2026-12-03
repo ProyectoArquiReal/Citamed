@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Insumo, RecetaItem } from '../types/inventario';
-import { evaluarDisponibilidadReceta, nivelStock } from './stock';
+import { evaluarDisponibilidadReceta, formatearUnidadMedida, nivelStock } from './stock';
 
 // Pruebas unitarias del semáforo de stock y evaluación de disponibilidad de receta en /agendar.
 const crearInsumo = (
@@ -48,5 +48,14 @@ describe('utilidades de stock', () => {
       { insumoId: 'inexistente', nombre: 'Otro', cantidadRequerida: 1 },
     ];
     expect(evaluarDisponibilidadReceta(recetaInvalida, insumos)).toBe('NO_VERIFICADO');
+  });
+
+  it('pluraliza correctamente las unidades de medida y conserva abreviaturas invariables', () => {
+    expect(formatearUnidadMedida('CARTUCHO', 1)).toBe('cartucho');
+    expect(formatearUnidadMedida('CARTUCHO', 12)).toBe('cartuchos');
+    expect(formatearUnidadMedida('UNIDAD', 5)).toBe('unidades');
+    expect(formatearUnidadMedida('ML', 240)).toBe('ml');
+    expect(formatearUnidadMedida('G', 10)).toBe('g');
+    expect(formatearUnidadMedida('TUBO', 3)).toBe('tubos');
   });
 });

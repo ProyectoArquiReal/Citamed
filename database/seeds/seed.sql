@@ -84,8 +84,61 @@ INSERT INTO usuarios (
     'ADMIN_BODEGA',
     FALSE,
     TRUE
+),
+(
+    '01935a00-0000-7000-8000-000000000010',
+    '01935a00-0000-7000-8000-000000000001',
+    'admin@sonrisaintegral.ec',
+    '$argon2id$v=19$m=65536,t=3,p=4$CRN1Wk65z3RFSv1g4zJFYw$R6YY0Wq4OczmDHo8cE1vRiUtGqq7E69GPMFJ4F/Tdsg',
+    'Dirección Clínica (Propietario)',
+    'OWNER',
+    FALSE,
+    TRUE
 )
 ON CONFLICT (consultorio_id, email) DO NOTHING;
+
+-- Garantiza permisos iniciales para los usuarios sembrados en arranques limpios
+-- (donde 0006_gestion_clinica_permisos.sql se ejecuta antes que seed.sql).
+UPDATE usuarios
+SET permisos = CASE rol
+    WHEN 'OWNER' THEN ARRAY[
+        'agenda:ver',
+        'agenda:gestionar',
+        'citas:agendar',
+        'inventario:ver',
+        'inventario:gestionar',
+        'especialistas:gestionar',
+        'servicios:gestionar',
+        'usuarios:gestionar'
+    ]::TEXT[]
+    WHEN 'ADMIN' THEN ARRAY[
+        'agenda:ver',
+        'agenda:gestionar',
+        'citas:agendar',
+        'inventario:ver',
+        'inventario:gestionar',
+        'especialistas:gestionar',
+        'servicios:gestionar',
+        'usuarios:gestionar'
+    ]::TEXT[]
+    WHEN 'ADMIN_BODEGA' THEN ARRAY[
+        'agenda:ver',
+        'inventario:ver',
+        'inventario:gestionar',
+        'servicios:gestionar'
+    ]::TEXT[]
+    WHEN 'ESPECIALISTA' THEN ARRAY[
+        'agenda:ver',
+        'agenda:gestionar'
+    ]::TEXT[]
+    ELSE ARRAY[
+        'agenda:ver',
+        'agenda:gestionar',
+        'citas:agendar',
+        'inventario:ver'
+    ]::TEXT[]
+END
+WHERE cardinality(permisos) = 0;
 
 -- ----------------------------------------------------------------------------
 -- 3. ESPECIALISTAS (2 registros)

@@ -24,6 +24,7 @@ vi.mock('../../services/citasService', () => ({
   USANDO_MOCKS: false,
   crearCita: vi.fn(),
   listarCitasPorFecha: vi.fn(),
+  listarCitasPorRango: vi.fn().mockResolvedValue([]),
   listarEspecialistas: vi.fn(),
   listarServicios: vi.fn(),
 }));

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { USUARIO_REPOSITORY } from '../domain/repositories/usuario.repository';
 import { IniciarSesionUseCase } from '../application/use-cases/iniciar-sesion.use-case';
+import { RegistrarUsuarioUseCase } from '../application/use-cases/registrar-usuario.use-case';
 import { VERIFICADOR_CONTRASENA } from '../application/ports/verificador-contrasena';
 import { EMISOR_TOKEN } from '../application/ports/emisor-token';
 import { AccesoController } from './http/acceso.controller';
@@ -31,6 +32,12 @@ import { RedisModule } from '../../../shared/infrastructure/cache/redis.module';
           Number(process.env.AUTH_LOGIN_RATE_LIMIT_MAX) || 5,
           Number(process.env.AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS) || 900,
         ),
+    },
+    {
+      provide: RegistrarUsuarioUseCase,
+      inject: [USUARIO_REPOSITORY, VERIFICADOR_CONTRASENA, EMISOR_TOKEN],
+      useFactory: (repository, verificadorContrasena, emisorToken) =>
+        new RegistrarUsuarioUseCase(repository, verificadorContrasena, emisorToken),
     },
   ],
 })

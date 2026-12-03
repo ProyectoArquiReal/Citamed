@@ -53,7 +53,7 @@ describe('EditorReceta', () => {
     expect(guardarReceta).toHaveBeenCalledWith(PROCEDIMIENTO.id, [
       { insumoId: 'sellador', cantidadRequerida: 0.5 },
     ]);
-    expect(await screen.findByText(/guardada \(1 insumos\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/guardada \(1 insumo\)/)).toBeInTheDocument();
   });
 
   it.each(['0', '0.0001'])('no deja guardar %s', async (valor) => {
