@@ -97,6 +97,49 @@ INSERT INTO usuarios (
 )
 ON CONFLICT (consultorio_id, email) DO NOTHING;
 
+-- Garantiza permisos iniciales para los usuarios sembrados en arranques limpios
+-- (donde 0006_gestion_clinica_permisos.sql se ejecuta antes que seed.sql).
+UPDATE usuarios
+SET permisos = CASE rol
+    WHEN 'OWNER' THEN ARRAY[
+        'agenda:ver',
+        'agenda:gestionar',
+        'citas:agendar',
+        'inventario:ver',
+        'inventario:gestionar',
+        'especialistas:gestionar',
+        'servicios:gestionar',
+        'usuarios:gestionar'
+    ]::TEXT[]
+    WHEN 'ADMIN' THEN ARRAY[
+        'agenda:ver',
+        'agenda:gestionar',
+        'citas:agendar',
+        'inventario:ver',
+        'inventario:gestionar',
+        'especialistas:gestionar',
+        'servicios:gestionar',
+        'usuarios:gestionar'
+    ]::TEXT[]
+    WHEN 'ADMIN_BODEGA' THEN ARRAY[
+        'agenda:ver',
+        'inventario:ver',
+        'inventario:gestionar',
+        'servicios:gestionar'
+    ]::TEXT[]
+    WHEN 'ESPECIALISTA' THEN ARRAY[
+        'agenda:ver',
+        'agenda:gestionar'
+    ]::TEXT[]
+    ELSE ARRAY[
+        'agenda:ver',
+        'agenda:gestionar',
+        'citas:agendar',
+        'inventario:ver'
+    ]::TEXT[]
+END
+WHERE cardinality(permisos) = 0;
+
 -- ----------------------------------------------------------------------------
 -- 3. ESPECIALISTAS (2 registros)
 -- ----------------------------------------------------------------------------
