@@ -11,6 +11,7 @@ export type PermisoSistema =
   | 'citas:agendar'
   | 'inventario:ver'
   | 'inventario:gestionar'
+  | 'horarios:gestionar'
   | 'especialistas:gestionar'
   | 'servicios:gestionar'
   | 'usuarios:gestionar';

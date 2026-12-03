@@ -81,6 +81,12 @@ function formatearHora(minutos: number): string {
   return `${String(horas).padStart(2, '0')}:${String(resto).padStart(2, '0')}`;
 }
 
+function obtenerDiaSemana(fecha: string): number | null {
+  const [anio, mes, dia] = fecha.split('-').map(Number);
+  if (![anio, mes, dia].every(Number.isFinite)) return null;
+  return new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay();
+}
+
 function obtenerFranjasCandidatas(
   especialista: Especialista,
   fecha: string,
@@ -89,10 +95,8 @@ function obtenerFranjasCandidatas(
   const horario = especialista.horarioLaboral;
   if (!horario) return [];
 
-  const [anio, mes, dia] = fecha.split('-').map(Number);
-  if (![anio, mes, dia].every(Number.isFinite)) return [];
-  const diaSemana = new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay();
-  if (!horario.dias.includes(diaSemana)) return [];
+  const diaSemana = obtenerDiaSemana(fecha);
+  if (diaSemana === null || !horario.dias.includes(diaSemana)) return [];
 
   const inicio = minutosDesdeMedianoche(horario.inicio);
   const fin = minutosDesdeMedianoche(horario.fin);
@@ -543,9 +547,10 @@ export default function FlujoAgendar() {
                     </div>
 
                     <div className="mt-4 space-y-2 border-t border-slate-100 pt-2.5 text-xs">
-                      <div className="flex items-center justify-between text-slate-700">
-                        <span>{srv.duracionMinutos} min</span>
-                        <span className="font-semibold">${Number(srv.precioBase).toFixed(2)}</span>
+                      <div className="flex items-center text-slate-700">
+                        <span className="font-semibold">
+                          ${Number(srv.precioBase).toFixed(2)} · {srv.duracionMinutos} min
+                        </span>
                       </div>
                       <div
                         data-slot="stock-indicator-v02"
@@ -697,11 +702,18 @@ export default function FlujoAgendar() {
                 <div className="flex flex-wrap gap-1.5">
                   {fechasDisponibles.map((fecha) => {
                     const activa = fechaSeleccionada === fecha;
+                    const diaSemana = obtenerDiaSemana(fecha);
+                    const trabajaEseDia =
+                      !especialistaSeleccionado?.horarioLaboral ||
+                      (diaSemana !== null && especialistaSeleccionado.horarioLaboral.dias.includes(diaSemana));
                     return (
                       <button
                         key={fecha}
                         type="button"
+                        disabled={!trabajaEseDia}
                         aria-pressed={activa}
+                        aria-label={`${formatearFechaCorta(fecha)}${trabajaEseDia ? '' : ', especialista no atiende'}`}
+                        title={trabajaEseDia ? undefined : 'El especialista seleccionado no atiende este día'}
                         onClick={() => {
                           if (fecha !== fechaSeleccionada) {
                             setFechaSeleccionada(fecha);
@@ -710,9 +722,11 @@ export default function FlujoAgendar() {
                           }
                         }}
                         className={`btn-tactil rounded-lg border px-2.5 py-1 text-xs font-medium tabular-nums ${
-                          activa
+                          activa && trabajaEseDia
                             ? 'border-clinica-600 bg-clinica-600 text-white'
-                            : 'border-[var(--borde-control)] bg-[var(--color-superficie)] text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)]'
+                            : trabajaEseDia
+                              ? 'border-[var(--borde-control)] bg-[var(--color-superficie)] text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)]'
+                              : 'cursor-not-allowed border-transparent bg-[var(--color-inset)]/70 text-[var(--color-tinta-terciaria)] opacity-60'
                         }`}
                       >
                         {formatearFechaCorta(fecha)}

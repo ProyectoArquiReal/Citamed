@@ -63,7 +63,7 @@ export class ListarCitasPorRangoUseCase {
       throw new ApplicationError(
         400,
         'INVALID_SPECIALIST_ID',
-        'El parámetro especialistaId debe ser un UUID válido.',
+        'El parámetro especialistaId debe contener un UUID válido.',
       );
     }
 
@@ -71,7 +71,7 @@ export class ListarCitasPorRangoUseCase {
       throw new ApplicationError(
         400,
         'INVALID_SERVICE_ID',
-        'El parámetro servicioId debe ser un UUID válido.',
+        'El parámetro servicioId debe contener un UUID válido.',
       );
     }
 

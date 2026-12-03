@@ -40,7 +40,13 @@ vi.mock('../../utils/fechas', () => ({
     const [anio, mes, dia] = fecha.split('-');
     return `${dia}/${mes}/${anio}`;
   },
-  obtenerFechasProximosDias: () => ['2026-12-01', '2026-12-02'],
+  obtenerFechasProximosDias: () => [
+    '2026-12-01',
+    '2026-12-02',
+    '2026-12-03',
+    '2026-12-04',
+    '2026-12-05',
+  ],
 }));
 
 const citaConfirmada: CitaResumen = {
@@ -109,6 +115,9 @@ async function completarHastaPaso3(
 
   await user.click(screen.getByRole('button', { name: '02/12/2026' }));
   await user.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
+    expect(
+      screen.getByRole('button', { name: '05/12/2026, especialista no atiende' }),
+    ).toBeDisabled();
   const botonHora = await screen.findByRole('button', { name: '09:30' });
   await waitFor(() => expect(botonHora).toBeEnabled());
   await user.click(botonHora);
@@ -119,6 +128,7 @@ describe('FlujoAgendar', () => {
     const user = userEvent.setup();
     render(<FlujoAgendar />);
 
+    expect(await screen.findByText('$25.00 · 30 min')).toBeInTheDocument();
     await completarHastaPaso3(user, '1712345678');
     await user.click(screen.getByRole('button', { name: 'Confirmar cita' }));
 

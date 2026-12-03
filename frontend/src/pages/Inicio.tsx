@@ -16,9 +16,15 @@ import { fechaLarga, hoy } from '../utils/fechas';
 export default function Inicio() {
   const sesion = getSession();
   const puedeAdministrar =
+    tienePermisoSesion(sesion, 'horarios:gestionar') ||
     tienePermisoSesion(sesion, 'especialistas:gestionar') ||
     tienePermisoSesion(sesion, 'usuarios:gestionar') ||
     tienePermisoSesion(sesion, 'servicios:gestionar');
+  const soloPuedeGestionarHorarios =
+    tienePermisoSesion(sesion, 'horarios:gestionar') &&
+    !tienePermisoSesion(sesion, 'especialistas:gestionar') &&
+    !tienePermisoSesion(sesion, 'usuarios:gestionar') &&
+    !tienePermisoSesion(sesion, 'servicios:gestionar');
 
   return (
     <div className="space-y-8">
@@ -112,10 +118,14 @@ export default function Inicio() {
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <h2 className="text-base font-semibold text-[var(--color-tinta)]">
-                  Administración de clínica
+                  {soloPuedeGestionarHorarios
+                    ? 'Horarios de especialistas'
+                    : 'Administración de la clínica'}
                 </h2>
                 <p className="text-sm text-[var(--color-tinta-terciaria)]">
-                  Configura especialistas y sus horarios semanales, administra servicios clínicos y asigna permisos por usuario.
+                  {soloPuedeGestionarHorarios
+                    ? 'Consulta la jornada semanal y actualiza los horarios de atención de cada especialista.'
+                    : 'Configura especialistas y sus horarios semanales, administra servicios clínicos y asigna permisos por usuario.'}
                 </p>
               </div>
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-clinica-50 text-clinica-600">
@@ -123,7 +133,8 @@ export default function Inicio() {
               </span>
             </div>
             <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-clinica-700 group-hover:underline">
-              Abrir administración <ArrowRight className="h-3.5 w-3.5" />
+              {soloPuedeGestionarHorarios ? 'Editar horarios' : 'Abrir administración'}{' '}
+              <ArrowRight className="h-3.5 w-3.5" />
             </span>
           </Link>
         )}

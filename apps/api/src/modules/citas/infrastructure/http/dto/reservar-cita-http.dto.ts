@@ -39,7 +39,7 @@ export class ReservarCitaHttpDto {
 
   @IsISO8601({ strict: true })
   @Matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T.*(?:Z|[+-][0-9]{2}:[0-9]{2})$/, {
-    message: 'fechaInicio debe incluir zona horaria (Z o desplazamiento UTC).',
+    message: 'La fecha de inicio debe incluir una zona horaria (Z o un desplazamiento UTC).',
   })
   fechaInicio!: string;
 

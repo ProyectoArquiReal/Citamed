@@ -14,7 +14,13 @@ describe('RegistrarUsuarioUseCase', () => {
       'María José Paz',
       RolUsuario.desdePersistencia('RECEPCIONISTA'),
       false,
-      ['agenda:ver', 'agenda:gestionar', 'citas:agendar', 'inventario:ver'],
+      [
+        'agenda:ver',
+        'agenda:gestionar',
+        'citas:agendar',
+        'inventario:ver',
+        'horarios:gestionar',
+      ],
     );
 
     const repo = {
@@ -39,6 +45,11 @@ describe('RegistrarUsuarioUseCase', () => {
 
     expect(verificador.hashear).toHaveBeenCalledWith('PasswordSeguro2026!');
     expect(repo.registrarUsuarioClinicaUnica).toHaveBeenCalledTimes(1);
+    expect(repo.registrarUsuarioClinicaUnica).toHaveBeenCalledWith(
+      expect.objectContaining({
+        permisos: expect.arrayContaining(['horarios:gestionar']),
+      }),
+    );
     expect(res.accessToken).toBe('jwt-registrado');
     expect(res.usuario.rol).toBe('RECEPCION');
     expect(res.usuario.permisos).toContain('citas:agendar');

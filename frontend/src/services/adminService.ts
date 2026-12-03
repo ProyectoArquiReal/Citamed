@@ -48,6 +48,12 @@ export const CATALOGO_PERMISOS_LOCAL: DefinicionPermiso[] = [
     descripcion: 'Crear, editar, eliminar insumos, reponer stock y editar recetas.',
   },
   {
+    clave: 'horarios:gestionar',
+    modulo: 'Clínica',
+    etiqueta: 'Configurar horarios de especialistas',
+    descripcion: 'Consultar especialistas y actualizar sus jornadas laborales.',
+  },
+  {
     clave: 'especialistas:gestionar',
     modulo: 'Clínica',
     etiqueta: 'Gestionar especialistas y horarios',
@@ -278,6 +284,40 @@ export async function actualizarEspecialistaAdmin(
   const res = await api.patch<ApiDataResponse<EspecialistaAdministrable>>(
     `/admin/especialistas/${encodeURIComponent(id)}`,
     payload,
+  );
+  return res.data.data;
+}
+
+export async function actualizarHorarioEspecialistaAdmin(
+  id: string,
+  horarioLaboral: EspecialistaAdministrable['horarioLaboral'],
+): Promise<EspecialistaAdministrable> {
+  if (USANDO_MOCKS) {
+    await esperar(200);
+    const idx = especialistasAdminMock.findIndex((e) => e.id === id);
+    if (idx < 0) throw new Error('No se encontró el especialista.');
+    especialistasAdminMock[idx] = {
+      ...especialistasAdminMock[idx],
+      horarioLaboral: {
+        ...horarioLaboral,
+        dias: [...horarioLaboral.dias],
+      },
+    };
+    const mockIdx = ESPECIALISTAS_MOCK.findIndex((e) => e.id === id);
+    if (mockIdx >= 0) {
+      ESPECIALISTAS_MOCK[mockIdx] = {
+        ...ESPECIALISTAS_MOCK[mockIdx],
+        horarioLaboral: especialistasAdminMock[idx].horarioLaboral,
+      };
+    }
+    return {
+      ...especialistasAdminMock[idx],
+      horarioLaboral: { ...especialistasAdminMock[idx].horarioLaboral, dias: [...horarioLaboral.dias] },
+    };
+  }
+  const res = await api.patch<ApiDataResponse<EspecialistaAdministrable>>(
+    `/admin/especialistas/${encodeURIComponent(id)}/horario`,
+    { horarioLaboral },
   );
   return res.data.data;
 }

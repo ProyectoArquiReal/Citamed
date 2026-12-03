@@ -156,7 +156,7 @@ export default function CalendarioMes({
           const seleccionada = celda.fecha === fechaSeleccionada;
           const trabajaEseDia = setDiasLaborales ? setDiasLaborales.has(celda.diaSemana) : true;
           const conteoCitas = citasPorFecha[celda.fecha] ?? 0;
-          const deshabilitada = esPasado;
+          const deshabilitada = esPasado || !trabajaEseDia;
 
           return (
             <button
@@ -184,14 +184,14 @@ export default function CalendarioMes({
                       : 'Disponible'
               }
               className={`btn-tactil relative flex min-h-[42px] flex-col items-center justify-center rounded-lg border text-sm tabular-nums ${
-                seleccionada
+                seleccionada && !deshabilitada
                   ? 'border-clinica-600 bg-clinica-600 font-semibold text-white'
-                  : deshabilitada
+                  : esPasado
                     ? 'cursor-not-allowed border-transparent text-[var(--color-tinta-tenue)] opacity-45'
-                    : !celda.enMesActual
-                      ? 'border-transparent text-[var(--color-tinta-tenue)] hover:bg-[var(--color-inset)]'
-                      : !trabajaEseDia
-                        ? 'border-transparent bg-[var(--color-inset)]/70 text-[var(--color-tinta-terciaria)] hover:border-[var(--borde-control)]'
+                    : !trabajaEseDia
+                      ? 'cursor-not-allowed border-transparent bg-[var(--color-inset)]/70 text-[var(--color-tinta-terciaria)] opacity-60'
+                      : !celda.enMesActual
+                        ? 'border-transparent text-[var(--color-tinta-tenue)] hover:bg-[var(--color-inset)]'
                         : esHoy
                           ? 'border-clinica-200 bg-clinica-50 font-semibold text-clinica-700 hover:border-clinica-500'
                           : 'border-transparent text-[var(--color-tinta)] hover:border-[var(--borde-control)] hover:bg-[var(--color-inset)]'

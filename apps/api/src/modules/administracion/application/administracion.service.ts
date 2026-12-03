@@ -29,36 +29,57 @@ function minutosDesde(hora: string): number {
  * Valida la configuración semanal de jornada laboral de un especialista.
  * Los días siguen la convención JS/PostgreSQL: 0 = Domingo ... 6 = Sábado.
  */
-export function validarHorarioLaboral(horario: HorarioLaboralConfig): HorarioLaboralConfig {
-  if (!Array.isArray(horario.dias) || horario.dias.length === 0) {
+export function validarHorarioLaboral(horario: unknown): HorarioLaboralConfig {
+  if (typeof horario !== 'object' || horario === null || Array.isArray(horario)) {
+    throw new BadRequestException({
+      code: 'INVALID_SCHEDULE',
+      message: 'El horario laboral debe enviarse como un objeto.',
+    });
+  }
+
+  const configuracion = horario as Record<string, unknown>;
+  const dias = configuracion.dias;
+  const inicio = configuracion.inicio;
+  const fin = configuracion.fin;
+
+  if (!Array.isArray(dias) || dias.length === 0) {
     throw new BadRequestException({
       code: 'INVALID_SCHEDULE',
       message: 'Selecciona al menos un día laboral para el especialista.',
     });
   }
-  const diasUnicos = Array.from(new Set(horario.dias)).sort((a, b) => a - b);
-  if (diasUnicos.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
+  const diasUnicos = Array.from(new Set(dias)).sort((a, b) => Number(a) - Number(b));
+  if (
+    diasUnicos.some(
+      (d) => typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > 6,
+    )
+  ) {
     throw new BadRequestException({
       code: 'INVALID_SCHEDULE',
       message: 'Los días laborales deben estar entre 0 (domingo) y 6 (sábado).',
     });
   }
-  if (!HORA_REGEX.test(horario.inicio) || !HORA_REGEX.test(horario.fin)) {
+  if (
+    typeof inicio !== 'string' ||
+    typeof fin !== 'string' ||
+    !HORA_REGEX.test(inicio) ||
+    !HORA_REGEX.test(fin)
+  ) {
     throw new BadRequestException({
       code: 'INVALID_SCHEDULE',
       message: 'Las horas de inicio y fin deben tener el formato HH:MM.',
     });
   }
-  if (minutosDesde(horario.fin) <= minutosDesde(horario.inicio)) {
+  if (minutosDesde(fin) <= minutosDesde(inicio)) {
     throw new BadRequestException({
       code: 'INVALID_SCHEDULE',
       message: 'La hora de fin debe ser posterior a la hora de inicio.',
     });
   }
   return {
-    dias: diasUnicos,
-    inicio: horario.inicio,
-    fin: horario.fin,
+    dias: diasUnicos as number[],
+    inicio,
+    fin,
   };
 }
 
@@ -212,6 +233,21 @@ export class AdministracionService {
         ...(horarioValidado ? { horarioLaboral: horarioValidado } : {}),
         ...(datos.activo !== undefined ? { activo: datos.activo } : {}),
       },
+    );
+    await this.invalidarCacheCatalogo(consultorioId, 'especialistas');
+    return actualizado;
+  }
+
+  async actualizarHorarioEspecialista(
+    consultorioId: string,
+    especialistaId: string,
+    horarioLaboral: HorarioLaboralConfig,
+  ): Promise<EspecialistaAdministrable> {
+    const horarioValidado = validarHorarioLaboral(horarioLaboral);
+    const actualizado = await this.repository.actualizarEspecialista(
+      consultorioId,
+      especialistaId,
+      { horarioLaboral: horarioValidado },
     );
     await this.invalidarCacheCatalogo(consultorioId, 'especialistas');
     return actualizado;

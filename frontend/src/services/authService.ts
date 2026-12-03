@@ -14,6 +14,7 @@ const TODOS_LOS_PERMISOS: PermisoSistema[] = [
   'citas:agendar',
   'inventario:ver',
   'inventario:gestionar',
+  'horarios:gestionar',
   'especialistas:gestionar',
   'servicios:gestionar',
   'usuarios:gestionar',
@@ -36,7 +37,13 @@ export function permisosPorRol(rol: UserRole): PermisoSistema[] {
   if (rol === 'ESPECIALISTA') {
     return ['agenda:ver', 'agenda:gestionar'];
   }
-  return ['agenda:ver', 'agenda:gestionar', 'citas:agendar', 'inventario:ver'];
+  return [
+    'agenda:ver',
+    'agenda:gestionar',
+    'citas:agendar',
+    'inventario:ver',
+    'horarios:gestionar',
+  ];
 }
 
 /**

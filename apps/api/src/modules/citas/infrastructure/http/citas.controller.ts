@@ -36,7 +36,7 @@ const uuidPipe = new ParseUUIDPipe({
   exceptionFactory: () =>
     new BadRequestException({
       code: 'INVALID_CITA_ID',
-      message: 'El id de la cita debe ser un UUID válido.',
+      message: 'El identificador de la cita debe ser un UUID válido.',
     }),
 });
 

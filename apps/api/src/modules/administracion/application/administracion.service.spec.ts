@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { BadRequestException } from '@nestjs/common';
 import {
   AdministracionService,
   validarHorarioLaboral,
@@ -90,6 +91,48 @@ describe('AdministracionService', () => {
     expect(() =>
       validarHorarioLaboral({ dias: [1, 2], inicio: '18:00', fin: '09:00' }),
     ).toThrow();
+    expect(() =>
+      validarHorarioLaboral({ dias: [7], inicio: '08:00', fin: '17:00' }),
+    ).toThrow();
+    expect(() =>
+      validarHorarioLaboral({ dias: [1], inicio: '8:00', fin: '17:00' }),
+    ).toThrow();
+    expect(() =>
+      validarHorarioLaboral({ dias: [1], inicio: '08:00', fin: '08:00' }),
+    ).toThrow();
+  });
+
+  it.each([undefined, null, [], 'inválido'])(
+    'responde 400 cuando el horario laboral no es un objeto válido (%s)',
+    (horario) => {
+      try {
+        validarHorarioLaboral(horario);
+        throw new Error('Se esperaba una excepción de validación.');
+      } catch (error) {
+        expect(error).toBeInstanceOf(BadRequestException);
+        expect((error as BadRequestException).getStatus()).toBe(400);
+      }
+    },
+  );
+
+  it('actualiza el horario validado, conserva el tenant y vacía la caché del catálogo', async () => {
+    const repo = crearRepo();
+    const cache = {
+      obtener: vi.fn(),
+      guardar: vi.fn(),
+      eliminar: vi.fn().mockResolvedValue(undefined),
+    };
+    const service = new AdministracionService(repo, cache);
+    const horario = { dias: [5, 1, 3, 1], inicio: '08:30', fin: '16:30' };
+
+    await service.actualizarHorarioEspecialista(consultorioId, 'e-1', horario);
+
+    expect(repo.actualizarEspecialista).toHaveBeenCalledWith(consultorioId, 'e-1', {
+      horarioLaboral: { dias: [1, 3, 5], inicio: '08:30', fin: '16:30' },
+    });
+    expect(cache.eliminar).toHaveBeenCalledWith(
+      `catalogo:${consultorioId}:especialistas`,
+    );
   });
 
   it('invalida la caché de especialistas y servicios al crear o editar', async () => {

@@ -2,10 +2,12 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsDefined,
   IsEmail,
   IsIn,
   IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Max,
@@ -25,14 +27,17 @@ const ROLES_PERMITIDOS: RolUsuarioValor[] = [
 ];
 
 export class HorarioLaboralDto {
-  @IsArray()
-  @IsInt({ each: true })
+  @IsArray({ message: 'Los días laborales deben enviarse como una lista.' })
+  @IsInt({
+    each: true,
+    message: 'Cada día laboral debe ser un número entero.',
+  })
   dias!: number[];
 
-  @IsString()
+  @IsString({ message: 'La hora de inicio debe enviarse como texto.' })
   inicio!: string;
 
-  @IsString()
+  @IsString({ message: 'La hora de fin debe enviarse como texto.' })
   fin!: string;
 }
 
@@ -139,6 +144,14 @@ export class ActualizarEspecialistaDto {
   @IsOptional()
   @IsBoolean()
   activo?: boolean;
+}
+
+export class ActualizarHorarioEspecialistaDto {
+  @IsDefined({ message: 'El horario laboral es obligatorio.' })
+  @IsObject({ message: 'El horario laboral debe enviarse como un objeto.' })
+  @ValidateNested()
+  @Type(() => HorarioLaboralDto)
+  horarioLaboral!: HorarioLaboralDto;
 }
 
 export class CrearServicioDto {

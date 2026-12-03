@@ -11,6 +11,8 @@ export default defineConfig({
       include: [
         'src/app.module.ts',
         'src/modules/inventario/**/*.ts',
+        'src/modules/administracion/application/administracion.service.ts',
+        'src/modules/administracion/infrastructure/http/administracion.controller.ts',
         'src/modules/citas/application/use-cases/**/*.ts',
         'src/modules/citas/domain/**/*.ts',
         'src/modules/citas/infrastructure/postgres/postgres-cita.repository.ts',
@@ -37,6 +39,7 @@ export default defineConfig({
         'src/shared/infrastructure/cache/redis.service.ts',
         'src/shared/infrastructure/cache/redis.module.ts',
         'src/shared/application/ports/cache-distribuida.ts',
+        'src/shared/auth/permisos.ts',
         'src/shared/infrastructure/storage/minio-adjunto.adapter.ts',
       ],
       reporter: [['lcov', { projectRoot: '../../' }], 'text'],

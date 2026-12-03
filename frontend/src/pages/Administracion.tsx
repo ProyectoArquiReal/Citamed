@@ -1,11 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   BriefcaseMedical,
-  Clock,
   Plus,
   Shield,
   Stethoscope,
-  Trash2,
   Users,
 } from 'lucide-react';
 import type {
@@ -17,6 +15,7 @@ import type {
 import type { PermisoSistema, UserRole } from '../types/auth';
 import {
   actualizarEspecialistaAdmin,
+  actualizarHorarioEspecialistaAdmin,
   actualizarServicioAdmin,
   actualizarUsuarioAdmin,
   CATALOGO_PERMISOS_LOCAL,
@@ -35,18 +34,10 @@ import { getSession, permisosPorRol, tienePermisoSesion } from '../services/auth
 import { mensajeDeError } from '../services/citasService';
 import Aviso, { type TipoAviso } from '../components/atoms/Aviso';
 import Esqueleto from '../components/molecules/Esqueleto';
+import TarjetaHorarioEspecialista from '../components/organisms/TarjetaHorarioEspecialista';
+import { DIAS_SEMANA } from '../constants/diasSemana';
 
 type PestanaAdmin = 'especialistas' | 'usuarios' | 'servicios';
-
-const DIAS_SEMANA = [
-  { id: 1, corto: 'Lun' },
-  { id: 2, corto: 'Mar' },
-  { id: 3, corto: 'Mié' },
-  { id: 4, corto: 'Jue' },
-  { id: 5, corto: 'Vie' },
-  { id: 6, corto: 'Sáb' },
-  { id: 0, corto: 'Dom' },
-] as const;
 
 const ROLES_OPCIONES: { valor: UserRole; etiqueta: string }[] = [
   { valor: 'OWNER', etiqueta: 'Propietario' },
@@ -65,10 +56,12 @@ const ROLES_OPCIONES: { valor: UserRole; etiqueta: string }[] = [
 export default function Administracion() {
   const sesion = getSession();
   const puedeEspecialistas = tienePermisoSesion(sesion, 'especialistas:gestionar');
+  const puedeHorarios = tienePermisoSesion(sesion, 'horarios:gestionar');
+  const puedeVerHorarios = puedeEspecialistas || puedeHorarios;
   const puedeUsuarios = tienePermisoSesion(sesion, 'usuarios:gestionar');
   const puedeServicios = tienePermisoSesion(sesion, 'servicios:gestionar');
 
-  const pestanaInicial: PestanaAdmin = puedeEspecialistas
+  const pestanaInicial: PestanaAdmin = puedeVerHorarios
     ? 'especialistas'
     : puedeUsuarios
       ? 'usuarios'
@@ -118,7 +111,7 @@ export default function Administracion() {
       try {
         const [permisos, esps, usrs, srvs] = await Promise.all([
           listarPermisosCatalogo().catch(() => CATALOGO_PERMISOS_LOCAL),
-          puedeEspecialistas ? listarEspecialistasAdmin() : Promise.resolve([]),
+          puedeVerHorarios ? listarEspecialistasAdmin() : Promise.resolve([]),
           puedeUsuarios ? listarUsuariosAdmin() : Promise.resolve([]),
           puedeServicios ? listarServiciosAdmin() : Promise.resolve([]),
         ]);
@@ -139,7 +132,7 @@ export default function Administracion() {
     return () => {
       cancelado = true;
     };
-  }, [puedeEspecialistas, puedeUsuarios, puedeServicios]);
+  }, [puedeVerHorarios, puedeUsuarios, puedeServicios]);
 
   useEffect(() => {
     if (!aviso) return;
@@ -192,9 +185,7 @@ export default function Administracion() {
       return;
     }
     try {
-      const actualizado = await actualizarEspecialistaAdmin(esp.id, {
-        horarioLaboral: nuevoHorario,
-      });
+      const actualizado = await actualizarHorarioEspecialistaAdmin(esp.id, nuevoHorario);
       setEspecialistas((prev) =>
         prev.map((item) => (item.id === actualizado.id ? actualizado : item)),
       );
@@ -372,15 +363,19 @@ export default function Administracion() {
     <div className="space-y-6">
       <header>
         <h1 className="text-2xl font-bold text-[var(--color-tinta)]">
-          Administración de la clínica
+          {puedeEspecialistas || puedeUsuarios || puedeServicios
+            ? 'Administración de la clínica'
+            : 'Horarios de especialistas'}
         </h1>
         <p className="text-sm text-[var(--color-tinta-terciaria)]">
-          Configura especialistas, horarios laborales semanales, servicios y permisos del personal.
+          {puedeEspecialistas || puedeUsuarios || puedeServicios
+            ? 'Configura especialistas, horarios laborales semanales, servicios y permisos del personal.'
+            : 'Consulta la jornada semanal y actualiza los horarios de atención de cada especialista.'}
         </p>
       </header>
 
       <div className="inline-flex flex-wrap rounded-xl bg-[var(--color-inset)] p-1" role="tablist">
-        {puedeEspecialistas && (
+        {puedeVerHorarios && (
           <button
             type="button"
             role="tab"
@@ -425,12 +420,13 @@ export default function Administracion() {
       ) : (
         <>
           {/* ==================== PESTAÑA 1: ESPECIALISTAS Y HORARIOS ==================== */}
-          {pestana === 'especialistas' && puedeEspecialistas && (
+          {pestana === 'especialistas' && puedeVerHorarios && (
             <div className="grid gap-6 lg:grid-cols-12">
-              <form
-                onSubmit={crearEspecialista}
-                className="space-y-4 rounded-xl border border-[var(--borde-sutil)] bg-[var(--color-superficie)] p-5 lg:col-span-4 lg:self-start"
-              >
+              {puedeEspecialistas && (
+                <form
+                  onSubmit={crearEspecialista}
+                  className="space-y-4 rounded-xl border border-[var(--borde-sutil)] bg-[var(--color-superficie)] p-5 lg:col-span-4 lg:self-start"
+                >
                 <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--color-tinta)]">
                   <Plus className="h-4 w-4 text-clinica-600" />
                   Nuevo especialista
@@ -504,6 +500,7 @@ export default function Administracion() {
                         <button
                           key={d.id}
                           type="button"
+                          aria-pressed={activo}
                           onClick={() => setEspDias((prev) => alternarDiaEnLista(prev, d.id))}
                           className={`btn-tactil rounded-md border px-2.5 py-1 text-xs font-semibold ${
                             activo
@@ -521,7 +518,7 @@ export default function Administracion() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
-                      Hora inicio
+                      Hora de inicio
                     </label>
                     <input
                       type="time"
@@ -532,7 +529,7 @@ export default function Administracion() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
-                      Hora fin
+                      Hora de fin
                     </label>
                     <input
                       type="time"
@@ -550,17 +547,26 @@ export default function Administracion() {
                 >
                   {guardandoEsp ? 'Guardando...' : 'Añadir especialista'}
                 </button>
-              </form>
+                </form>
+              )}
 
-              <div className="space-y-3 lg:col-span-8">
-                {especialistas.map((esp) => (
-                  <TarjetaEspecialistaHorario
-                    key={esp.id}
-                    especialista={esp}
-                    onGuardarHorario={(horario) => guardarHorarioEspecialista(esp, horario)}
-                    onAlternarActivo={() => alternarActivoEspecialista(esp)}
-                  />
-                ))}
+              <div className={`space-y-3 ${puedeEspecialistas ? 'lg:col-span-8' : 'lg:col-span-12'}`}>
+                {especialistas.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-[var(--borde-control)] bg-[var(--color-superficie)] p-5 text-sm text-[var(--color-tinta-terciaria)]">
+                    No hay especialistas registrados.
+                  </p>
+                ) : (
+                  especialistas.map((esp) => (
+                    <TarjetaHorarioEspecialista
+                      key={`${esp.id}-${esp.horarioLaboral.dias.join(',')}-${esp.horarioLaboral.inicio}-${esp.horarioLaboral.fin}`}
+                      especialista={esp}
+                      puedeEditarHorario={puedeHorarios}
+                      puedeGestionarEspecialistas={puedeEspecialistas}
+                      onGuardarHorario={(horario) => guardarHorarioEspecialista(esp, horario)}
+                      onAlternarActivo={() => alternarActivoEspecialista(esp)}
+                    />
+                  ))
+                )}
               </div>
             </div>
           )}
@@ -904,142 +910,6 @@ export default function Administracion() {
           )}
         </>
       )}
-    </div>
-  );
-}
-
-/**
- * Tarjeta interactiva para editar el horario semanal de un especialista existente.
- */
-function TarjetaEspecialistaHorario({
-  especialista,
-  onGuardarHorario,
-  onAlternarActivo,
-}: {
-  especialista: EspecialistaAdministrable;
-  onGuardarHorario: (horario: { dias: number[]; inicio: string; fin: string }) => Promise<void>;
-  onAlternarActivo: () => Promise<void>;
-}) {
-  const [dias, setDias] = useState<number[]>(especialista.horarioLaboral.dias);
-  const [inicio, setInicio] = useState(especialista.horarioLaboral.inicio);
-  const [fin, setFin] = useState(especialista.horarioLaboral.fin);
-  const [guardando, setGuardando] = useState(false);
-
-  const modificado =
-    inicio !== especialista.horarioLaboral.inicio ||
-    fin !== especialista.horarioLaboral.fin ||
-    JSON.stringify([...dias].sort((a, b) => a - b)) !==
-      JSON.stringify([...especialista.horarioLaboral.dias].sort((a, b) => a - b));
-
-  async function guardar() {
-    setGuardando(true);
-    try {
-      await onGuardarHorario({ dias, inicio, fin });
-    } finally {
-      setGuardando(false);
-    }
-  }
-
-  return (
-    <div
-      className={`rounded-xl border border-[var(--borde-sutil)] bg-[var(--color-superficie)] p-5 ${
-        !especialista.activo ? 'opacity-60' : ''
-      }`}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h3 className="font-semibold text-[var(--color-tinta)]">
-              {especialista.nombreCompleto}
-            </h3>
-            {!especialista.activo && (
-              <span className="rounded bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
-                Inactivo
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-[var(--color-tinta-terciaria)]">
-            {especialista.especialidad} ·{' '}
-            <span className="font-mono">{especialista.registroProfesional}</span>
-            {especialista.sillonOCabina ? ` · ${especialista.sillonOCabina}` : ''}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onAlternarActivo}
-          className={`btn-tactil inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold ${
-            especialista.activo
-              ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
-              : 'border-clinica-500 text-clinica-700 hover:bg-clinica-50'
-          }`}
-        >
-          {especialista.activo ? (
-            <>
-              <Trash2 className="h-3.5 w-3.5" />
-              Retirar
-            </>
-          ) : (
-            'Reactivar'
-          )}
-        </button>
-      </div>
-
-      {/* Editor inline de horario semanal */}
-      <div className="mt-4 flex flex-col gap-3 border-t border-[var(--borde-sutil)] pt-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Clock className="mr-1 h-3.5 w-3.5 text-clinica-600" />
-          {DIAS_SEMANA.map((d) => {
-            const activo = dias.includes(d.id);
-            return (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() =>
-                  setDias((prev) =>
-                    prev.includes(d.id)
-                      ? prev.filter((x) => x !== d.id)
-                      : [...prev, d.id].sort((a, b) => a - b),
-                  )
-                }
-                className={`btn-tactil rounded-md border px-2 py-1 text-xs font-semibold ${
-                  activo
-                    ? 'border-clinica-600 bg-clinica-600 text-white'
-                    : 'border-[var(--borde-control)] bg-[var(--color-inset)] text-[var(--color-tinta-terciaria)]'
-                }`}
-              >
-                {d.corto}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="time"
-            aria-label={`Hora inicio de ${especialista.nombreCompleto}`}
-            value={inicio}
-            onChange={(e) => setInicio(e.target.value)}
-            className="h-8 rounded-lg border border-[var(--borde-control)] bg-[var(--color-inset)] px-2 font-mono text-xs"
-          />
-          <span className="text-xs text-[var(--color-tinta-terciaria)]">a</span>
-          <input
-            type="time"
-            aria-label={`Hora fin de ${especialista.nombreCompleto}`}
-            value={fin}
-            onChange={(e) => setFin(e.target.value)}
-            className="h-8 rounded-lg border border-[var(--borde-control)] bg-[var(--color-inset)] px-2 font-mono text-xs"
-          />
-          <button
-            type="button"
-            disabled={!modificado || guardando}
-            onClick={guardar}
-            className="btn-tactil h-8 rounded-lg bg-clinica-600 px-3 text-xs font-semibold text-white hover:bg-clinica-700 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {guardando ? 'Guardando...' : 'Guardar horario'}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

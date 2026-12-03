@@ -24,6 +24,7 @@ import {
 import { AdministracionService } from '../../application/administracion.service';
 import {
   ActualizarEspecialistaDto,
+  ActualizarHorarioEspecialistaDto,
   ActualizarServicioDto,
   ActualizarUsuarioAdminDto,
   CrearEspecialistaDto,
@@ -107,7 +108,7 @@ export class AdministracionController {
 
   @Get('especialistas')
   async listarEspecialistas(@CurrentUser() user: AuthUserPayload) {
-    this.exigirPermiso(user, 'especialistas:gestionar');
+    this.exigirPermisoEspecialistasOHorarios(user);
     const data = await this.service.listarEspecialistas(user.consultorioId);
     return { data };
   }
@@ -134,6 +135,21 @@ export class AdministracionController {
       user.consultorioId,
       id,
       dto,
+    );
+    return { data };
+  }
+
+  @Patch('especialistas/:id/horario')
+  async actualizarHorarioEspecialista(
+    @CurrentUser() user: AuthUserPayload,
+    @Param('id', uuidPipe) id: string,
+    @Body() dto: ActualizarHorarioEspecialistaDto,
+  ) {
+    this.exigirPermiso(user, 'horarios:gestionar');
+    const data = await this.service.actualizarHorarioEspecialista(
+      user.consultorioId,
+      id,
+      dto.horarioLaboral,
     );
     return { data };
   }
@@ -198,6 +214,19 @@ export class AdministracionController {
       throw new ForbiddenException({
         code: 'FORBIDDEN_PERMISSION',
         message: `No tienes el permiso requerido (${permiso}) para realizar esta acción.`,
+      });
+    }
+  }
+
+  private exigirPermisoEspecialistasOHorarios(user: AuthUserPayload): void {
+    if (
+      !tienePermiso(user, 'especialistas:gestionar') &&
+      !tienePermiso(user, 'horarios:gestionar')
+    ) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN_PERMISSION',
+        message:
+          'No tienes permiso para consultar los especialistas y sus horarios.',
       });
     }
   }

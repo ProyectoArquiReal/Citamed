@@ -42,9 +42,15 @@ export default function AppLayout() {
   const sesion = getSession();
 
   const puedeAdministrar =
+    tienePermisoSesion(sesion, 'horarios:gestionar') ||
     tienePermisoSesion(sesion, 'especialistas:gestionar') ||
     tienePermisoSesion(sesion, 'usuarios:gestionar') ||
     tienePermisoSesion(sesion, 'servicios:gestionar');
+  const soloPuedeGestionarHorarios =
+    tienePermisoSesion(sesion, 'horarios:gestionar') &&
+    !tienePermisoSesion(sesion, 'especialistas:gestionar') &&
+    !tienePermisoSesion(sesion, 'usuarios:gestionar') &&
+    !tienePermisoSesion(sesion, 'servicios:gestionar');
 
   const todosLosEnlaces: ItemNavegacion[] = [
     { to: '/inicio', texto: 'Inicio', Icono: Home },
@@ -54,7 +60,13 @@ export default function AppLayout() {
       ? [{ to: '/inventario', texto: 'Inventario', Icono: Package, permisoRequerido: 'inventario:ver' as PermisoSistema }]
       : []),
     ...(puedeAdministrar
-      ? [{ to: '/administracion', texto: 'Administración', Icono: SlidersHorizontal }]
+      ? [
+          {
+            to: '/administracion',
+            texto: soloPuedeGestionarHorarios ? 'Horarios' : 'Administración',
+            Icono: SlidersHorizontal,
+          },
+        ]
       : []),
   ];
   const enlaces = todosLosEnlaces.filter(

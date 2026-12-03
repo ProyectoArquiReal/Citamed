@@ -553,7 +553,7 @@ export class PostgresInventarioRepository implements InventarioRepository {
     if (servicio.tipo !== 'PROCEDIMIENTO') {
       throw new BadRequestException({
         code: 'RECETA_NO_APLICA',
-        message: 'Solo los servicios PROCEDIMIENTO tienen Receta de Procedimiento.',
+        message: 'Solo los servicios de tipo PROCEDIMIENTO pueden tener recetas de insumos.',
       });
     }
   }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarDays, Package, ShieldCheck, Stethoscope, UserPlus } from 'lucide-react';
+import { CalendarDays, Package, ShieldCheck, UserPlus } from 'lucide-react';
 import { login, loginDemo, register } from '../services/authService';
 import { mensajeDeError, USANDO_MOCKS } from '../services/citasService';
 import type { UserRole } from '../types/auth';
@@ -86,9 +86,11 @@ export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso 
       {/* Panel izquierdo: identidad clínica sobria */}
       <div className="hidden flex-col justify-between border-r border-[var(--borde-sutil)] bg-[var(--color-superficie)] p-10 lg:col-span-5 lg:flex">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-clinica-600 text-white">
-            <Stethoscope className="h-5 w-5" />
-          </span>
+          <img
+            src="/logo-citamed-positivo.png"
+            alt="Logo de Citamed"
+            className="h-12 w-12 object-contain"
+          />
           <div>
             <p className="text-base font-bold text-[var(--color-tinta)]">Clínica Sonrisa</p>
             <p className="text-xs text-[var(--color-tinta-terciaria)]">Citamed Studio</p>

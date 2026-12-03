@@ -9,6 +9,7 @@ export const PERMISOS_SISTEMA = [
   'inventario:ver',
   'inventario:gestionar',
   'especialistas:gestionar',
+  'horarios:gestionar',
   'servicios:gestionar',
   'usuarios:gestionar',
 ] as const;
@@ -59,8 +60,14 @@ export const CATALOGO_PERMISOS: readonly DefinicionPermiso[] = [
   {
     clave: 'especialistas:gestionar',
     modulo: 'Clínica',
-    etiqueta: 'Gestionar especialistas y horarios',
-    descripcion: 'Añadir o retirar especialistas y configurar sus jornadas laborales.',
+    etiqueta: 'Gestionar especialistas',
+    descripcion: 'Añadir, editar y retirar especialistas de la clínica.',
+  },
+  {
+    clave: 'horarios:gestionar',
+    modulo: 'Clínica',
+    etiqueta: 'Configurar horarios de especialistas',
+    descripcion: 'Consultar especialistas y actualizar sus jornadas laborales.',
   },
   {
     clave: 'servicios:gestionar',
@@ -96,6 +103,15 @@ export function permisosPorDefectoParaRol(rol: string): PermisoSistema[] {
       ];
     case 'ESPECIALISTA':
       return ['agenda:ver', 'agenda:gestionar'];
+    case 'RECEPCION':
+    case 'RECEPCIONISTA':
+      return [
+        'agenda:ver',
+        'agenda:gestionar',
+        'citas:agendar',
+        'inventario:ver',
+        'horarios:gestionar',
+      ];
     default:
       return [
         'agenda:ver',
