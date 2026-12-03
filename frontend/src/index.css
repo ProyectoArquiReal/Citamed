@@ -1,17 +1,121 @@
 @import "tailwindcss";
 
-/* Paleta clínica y tipografía de toda la app (T3.1 - ACM-10).
-   En Tailwind v4, @theme declara design tokens: cada --color-clinica-* genera utilidades
-   (bg-clinica-600, text-clinica-700...). Cambiar la identidad visual = cambiar solo este bloque. */
+/* ============================================================================
+   Sistema de diseño clínico — Citamed Studio
+   Paleta inspirada en ficha clínica sobre papel cálido + acento teal quirúrgico.
+   Jerarquía tipográfica: Plus Jakarta Sans (UI) + JetBrains Mono (códigos/datos).
+   ============================================================================ */
 @theme {
-  --color-clinica-50: #f0f9fa;
-  --color-clinica-100: #d9f0f2;
-  --color-clinica-500: #0e9aa7;
-  --color-clinica-600: #0b7f8a;
-  --color-clinica-700: #0a6670;
-  --font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
+  /* Acento principal único (~10% de la pantalla) */
+  --color-clinica-50: #edf7f6;
+  --color-clinica-100: #d3ece9;
+  --color-clinica-200: #a8d9d4;
+  --color-clinica-500: #0f8b85;
+  --color-clinica-600: #0b726d;
+  --color-clinica-700: #085854;
+
+  /* Superficies neutras cálidas (papel de ficha clínica) */
+  --color-lienzo: #f7f8f6;
+  --color-superficie: #ffffff;
+  --color-inset: #f0f2ee;
+
+  /* Cuatro niveles de tinta para jerarquía sin abusar de tamaños */
+  --color-tinta: #14201f;
+  --color-tinta-secundaria: #3f5250;
+  --color-tinta-terciaria: #657875;
+  --color-tinta-tenue: #8b9d9a;
+
+  /* Tipografías declaradas */
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --borde-sutil: rgba(20, 32, 31, 0.08);
+  --borde-control: rgba(20, 32, 31, 0.14);
+  --sombra-elevada:
+    0 0 0 1px rgba(20, 32, 31, 0.06),
+    0 2px 4px -1px rgba(20, 32, 31, 0.05),
+    0 8px 20px -4px rgba(20, 32, 31, 0.08);
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 body {
-  @apply bg-slate-50 text-slate-800;
+  background-color: var(--color-lienzo);
+  color: var(--color-tinta);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+/* Superficies del navegador integradas a la paleta */
+::selection {
+  background-color: var(--color-clinica-100);
+  color: var(--color-clinica-700);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-clinica-600);
+  outline-offset: 2px;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+  letter-spacing: -0.02em;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* Números tabulares en horarios, precios, conteos y celdas de hoja de cálculo */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Respuesta táctil sutil en botones interactivos */
+.btn-tactil {
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.btn-tactil:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Barras de desplazamiento discretas para la grilla tipo Google Sheets */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-inset);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(20, 32, 31, 0.18);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(20, 32, 31, 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

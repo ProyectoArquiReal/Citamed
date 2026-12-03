@@ -1,6 +1,13 @@
 import { api } from './api';
 import type { ApiDataResponse, Servicio } from '../types/agenda';
-import type { Insumo, RecetaItem, RecetaProcedimiento, ReponerInsumoRequest } from '../types/inventario';
+import type {
+  ActualizarInsumoRequest,
+  CrearInsumoRequest,
+  Insumo,
+  RecetaItem,
+  RecetaProcedimiento,
+  ReponerInsumoRequest,
+} from '../types/inventario';
 import { insumosMock, recetasMock } from '../mocks/inventario';
 import { SERVICIOS_MOCK } from '../mocks/agendaMock';
 import { ErrorMock, USANDO_MOCKS, esperar, listarServicios } from './citasService';
@@ -50,6 +57,70 @@ export async function reponerInsumo(id: string, payload: ReponerInsumoRequest): 
   const response = await api.post<ApiDataResponse<Insumo>>(
     `/insumos/${encodeURIComponent(id)}/reponer`,
     payload,
+  );
+  return response.data.data;
+}
+
+// POST /api/insumos → crea un nuevo producto en el inventario de la clínica.
+export async function crearInsumo(payload: CrearInsumoRequest): Promise<Insumo> {
+  if (USANDO_MOCKS) {
+    await esperar(300);
+    const nuevo = recalcular({
+      id: crypto.randomUUID(),
+      sku: payload.sku.trim().toUpperCase(),
+      nombre: payload.nombre.trim(),
+      categoria: (payload.categoria || 'GENERAL').trim().toUpperCase(),
+      unidadMedida: payload.unidadMedida.trim().toUpperCase(),
+      stockFisico: Number(payload.stockFisico),
+      stockComprometido: 0,
+      stockDisponibleReal: Number(payload.stockFisico),
+      stockMinimo: Number(payload.stockMinimo),
+      alertaReposicion: false,
+      esCritico: payload.esCritico ?? true,
+    });
+    insumosMock.push(nuevo);
+    return { ...nuevo };
+  }
+  const response = await api.post<ApiDataResponse<Insumo>>('/insumos', payload);
+  return response.data.data;
+}
+
+// PATCH /api/insumos/:id → edita datos del producto (nombre, unidad, stock mínimo, categoría).
+export async function actualizarInsumo(
+  id: string,
+  payload: ActualizarInsumoRequest,
+): Promise<Insumo> {
+  if (USANDO_MOCKS) {
+    await esperar(300);
+    const indice = insumosMock.findIndex((i) => i.id === id);
+    if (indice < 0) throw new ErrorMock(404, 'Insumo no encontrado');
+    insumosMock[indice] = recalcular({
+      ...insumosMock[indice],
+      ...payload,
+    });
+    return { ...insumosMock[indice] };
+  }
+  const response = await api.patch<ApiDataResponse<Insumo>>(
+    `/insumos/${encodeURIComponent(id)}`,
+    payload,
+  );
+  return response.data.data;
+}
+
+// DELETE /api/insumos/:id → desactiva un producto si no tiene stock comprometido.
+export async function eliminarInsumo(id: string): Promise<{ id: string }> {
+  if (USANDO_MOCKS) {
+    await esperar(300);
+    const indice = insumosMock.findIndex((i) => i.id === id);
+    if (indice < 0) throw new ErrorMock(404, 'Insumo no encontrado');
+    if (insumosMock[indice].stockComprometido > 0) {
+      throw new ErrorMock(409, 'No se puede eliminar un insumo con stock comprometido.');
+    }
+    insumosMock.splice(indice, 1);
+    return { id };
+  }
+  const response = await api.delete<ApiDataResponse<{ id: string }>>(
+    `/insumos/${encodeURIComponent(id)}`,
   );
   return response.data.data;
 }

@@ -11,4 +11,11 @@ export class Argon2VerificadorContrasena implements VerificadorContrasena {
       return false;
     }
   }
+
+  /**
+   * Genera un hash Argon2id seguro para altas y registro de usuarios.
+   */
+  async hashear(contrasena: string): Promise<string> {
+    return argon2.hash(contrasena, { type: argon2.argon2id });
+  }
 }
