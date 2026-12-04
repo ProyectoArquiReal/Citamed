@@ -752,9 +752,12 @@ export default function Administracion() {
                             u.rol === 'ADMIN' ||
                             u.permisos.includes(perm.clave);
                           const bloqueadoPorRol = u.rol === 'OWNER' || u.rol === 'ADMIN';
+                          const idControlPermiso = `permiso-${u.id}-${perm.clave}`;
                           return (
                             <label
                               key={perm.clave}
+                              htmlFor={idControlPermiso}
+                              aria-label={`${perm.etiqueta}: ${perm.descripcion}`}
                               className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-xs transition-colors ${
                                 activo
                                   ? 'border-clinica-200 bg-clinica-50/50'
@@ -762,6 +765,7 @@ export default function Administracion() {
                               }`}
                             >
                               <input
+                                id={idControlPermiso}
                                 type="checkbox"
                                 checked={activo}
                                 disabled={bloqueadoPorRol}
