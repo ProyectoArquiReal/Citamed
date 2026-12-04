@@ -80,4 +80,57 @@ describe('GestionarInsumoUseCase', () => {
       }),
     ).rejects.toThrow();
   });
+
+  it('rechaza datos obligatorios vacíos antes de acceder al repositorio', async () => {
+    const repo = crearRepo();
+    const useCase = new GestionarInsumoUseCase(repo);
+
+    await expect(
+      useCase.crear(consultorioId, {
+        sku: '   ',
+        nombre: 'Guantes',
+        categoria: 'GENERAL',
+        unidadMedida: 'CAJA',
+        stockFisico: 10,
+        stockMinimo: 2,
+        esCritico: false,
+      }),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'INVALID_INSUMO_DATA' } });
+    expect(repo.crearInsumo).not.toHaveBeenCalled();
+  });
+
+  it('normaliza los campos editables y permite eliminar un insumo', async () => {
+    const repo = crearRepo();
+    const useCase = new GestionarInsumoUseCase(repo);
+
+    await useCase.actualizar(consultorioId, 'ins-1', {
+      nombre: ' Guantes medianos ',
+      categoria: ' bioseguridad ',
+      unidadMedida: ' caja ',
+      stockMinimo: 8,
+      esCritico: false,
+    });
+    expect(repo.actualizarInsumo).toHaveBeenCalledWith(consultorioId, 'ins-1', {
+      nombre: 'Guantes medianos',
+      categoria: 'BIOSEGURIDAD',
+      unidadMedida: 'CAJA',
+      stockMinimo: 8,
+      esCritico: false,
+    });
+
+    await expect(useCase.eliminar(consultorioId, 'ins-1')).resolves.toEqual({
+      id: 'ins-1',
+    });
+    expect(repo.eliminarInsumo).toHaveBeenCalledWith(consultorioId, 'ins-1');
+  });
+
+  it('rechaza un stock mínimo negativo al actualizar', async () => {
+    const repo = crearRepo();
+    const useCase = new GestionarInsumoUseCase(repo);
+
+    await expect(
+      useCase.actualizar(consultorioId, 'ins-1', { stockMinimo: -1 }),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'INVALID_STOCK_VALUES' } });
+    expect(repo.actualizarInsumo).not.toHaveBeenCalled();
+  });
 });

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   construirGrillaCalendarioMes,
+  descargarCsvCitas,
   generarCsvCitas,
   listarSemanasDelAnio,
   obtenerRangoAnio,
@@ -9,6 +10,11 @@ import {
   obtenerSemanaIso,
 } from './periodos';
 import type { CitaResumen } from '../types/agenda';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('periodos y calendario', () => {
   it('calcula correctamente la semana ISO y su rango lunes..domingo', () => {
@@ -54,5 +60,45 @@ describe('periodos y calendario', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('"Pérez, Ana"');
     expect(csv).toContain('CITA-001');
+  });
+
+  it('maneja fin de año ISO, etiquetas localizadas, campos opcionales y caracteres CSV', () => {
+    expect(obtenerSemanaIso('2021-01-01')).toEqual({ anio: 2020, semana: 53 });
+    expect(listarSemanasDelAnio(2020)).toHaveLength(53);
+    expect(obtenerRangoMes(2024, 2).hasta).toBe('2024-02-29');
+
+    const cita = {
+      id: 'c-2',
+      codigo: 'CITA-002',
+      fechaInicio: '2026-12-01T09:00:00-05:00',
+      fechaFin: '2026-12-01T09:30:00-05:00',
+      pacienteNombre: 'Pérez, "Ana"\nAndrade',
+      pacienteTelefono: null,
+      pacienteDocumento: null,
+      estado: 'ESTADO_NUEVO',
+      servicio: { id: 's-1', nombre: 'Valoración', tipo: 'VALORACION' },
+      especialista: { id: 'e-1', nombreCompleto: 'Dra. Camila Morales' },
+    } as unknown as CitaResumen;
+    const csv = generarCsvCitas([cita]);
+
+    expect(csv).toContain('"Pérez, ""Ana""\nAndrade"');
+    expect(csv).toContain(',,,Valoración,VALORACION,Dra. Camila Morales,ESTADO_NUEVO');
+  });
+
+  it('descarga el archivo CSV y libera el recurso temporal', () => {
+    const createObjectURL = vi.fn(() => 'blob:citamed');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const appendChild = vi.spyOn(document.body, 'appendChild');
+    const removeChild = vi.spyOn(document.body, 'removeChild');
+
+    descargarCsvCitas([], 'agenda-prueba');
+
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(click).toHaveBeenCalledOnce();
+    expect(appendChild).toHaveBeenCalledOnce();
+    expect(removeChild).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:citamed');
   });
 });

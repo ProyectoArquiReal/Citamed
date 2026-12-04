@@ -1,27 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CalendarDays, Package, ShieldCheck, UserPlus } from 'lucide-react';
-import { login, loginDemo, register } from '../services/authService';
-import { mensajeDeError, USANDO_MOCKS } from '../services/citasService';
+import { login, loginDemo } from '../services/authService';
+import { USANDO_MOCKS } from '../services/citasService';
 import type { UserRole } from '../types/auth';
 import { APP_VERSION } from '../constants/version';
 
 type ModoAcceso = 'login' | 'registro';
 
 /** Pantalla de inicio de sesión para el personal; el autorregistro está deshabilitado. */
-export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso }) {
+export function LoginPage({ modoInicial: _modoInicial = 'login' }: { modoInicial?: ModoAcceso }) {
   const navigate = useNavigate();
-  const [modo, setModo] = useState<ModoAcceso>(
-    modoInicial === 'registro' ? 'login' : modoInicial,
-  );
-  const [nombreCompleto, setNombreCompleto] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [rolRegistro, setRolRegistro] = useState<'RECEPCION' | 'ADMIN_BODEGA' | 'ESPECIALISTA'>(
-    'RECEPCION',
-  );
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
 
   const redirectByRole = (role: UserRole) => {
     if (role === 'ADMIN_BODEGA') {
@@ -39,31 +32,12 @@ export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso 
     setLoading(true);
 
     try {
-      if (modo === 'login') {
-        const session = await login({ email, password });
-        redirectByRole(session.role);
-      } else {
-        const session = await register({
-          nombreCompleto: nombreCompleto.trim(),
-          email: email.trim(),
-          password,
-          rol: rolRegistro,
-        });
-        redirectByRole(session.role);
-      }
-    } catch (err) {
-      if (modo === 'registro') {
-        setError(
-          mensajeDeError(err, {
-            409: 'Ya existe una cuenta registrada con ese correo electrónico.',
-            400: 'Revisa el nombre, correo y una contraseña de al menos 8 caracteres.',
-          }),
-        );
-      } else {
-        setError(
-          'No se pudo iniciar sesión. Verifica tus credenciales o la conexión con el servidor.',
-        );
-      }
+      const session = await login({ email, password });
+      redirectByRole(session.role);
+    } catch {
+      setError(
+        'No se pudo iniciar sesión. Verifica tus credenciales o la conexión con el servidor.',
+      );
     } finally {
       setLoading(false);
     }
@@ -133,12 +107,10 @@ export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso 
         <div className="w-full max-w-md space-y-6 rounded-2xl border border-[var(--borde-sutil)] bg-[var(--color-superficie)] p-7 shadow-xs">
           <div className="space-y-1">
             <h2 className="text-xl font-bold text-[var(--color-tinta)]">
-              {modo === 'login' ? 'Ingreso de personal' : 'Crear cuenta de personal'}
+              Ingreso de personal
             </h2>
             <p className="text-sm text-[var(--color-tinta-terciaria)]">
-              {modo === 'login'
-                ? 'Accede con tu correo institucional para gestionar la clínica.'
-                : 'Registra tu usuario en la clínica para acceder a la agenda e inventario.'}
+              Accede con tu correo institucional para gestionar la clínica.
             </p>
           </div>
 
@@ -150,31 +122,22 @@ export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso 
             <button
               type="button"
               role="tab"
-              aria-selected={modo === 'login'}
+              aria-selected="true"
               onClick={() => {
-                setModo('login');
                 setError('');
               }}
-              className={`btn-tactil rounded-md py-1.5 text-xs font-semibold ${
-                modo === 'login'
-                  ? 'bg-[var(--color-superficie)] text-clinica-700 shadow-xs'
-                  : 'text-[var(--color-tinta-secundaria)]'
-              }`}
+              className="btn-tactil rounded-md bg-[var(--color-superficie)] py-1.5 text-xs font-semibold text-clinica-700 shadow-xs"
             >
               Iniciar sesión
             </button>
             <button
               type="button"
               role="tab"
-              aria-selected={modo === 'registro'}
+              aria-selected="false"
               aria-disabled="true"
               disabled
               title="El registro está deshabilitado en esta versión."
-              className={`btn-tactil inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold opacity-50 ${
-                modo === 'registro'
-                  ? 'bg-[var(--color-superficie)] text-clinica-700 shadow-xs'
-                  : 'text-[var(--color-tinta-secundaria)]'
-              }`}
+              className="btn-tactil inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold text-[var(--color-tinta-secundaria)] opacity-50"
             >
               <UserPlus className="h-3.5 w-3.5" />
               Registrarse
@@ -182,28 +145,6 @@ export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso 
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {modo === 'registro' && (
-              <div>
-                <label
-                  htmlFor="nombreCompleto"
-                  className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
-                >
-                  Nombre completo
-                </label>
-                <input
-                  id="nombreCompleto"
-                  name="nombreCompleto"
-                  type="text"
-                  required
-                  minLength={3}
-                  placeholder="Ej. Dra. Sofía Delgado"
-                  value={nombreCompleto}
-                  onChange={(e) => setNombreCompleto(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-lg border border-[var(--borde-control)] bg-[var(--color-inset)] px-3 text-sm text-[var(--color-tinta)]"
-                />
-              </div>
-            )}
-
             <div>
               <label
                 htmlFor="email"
@@ -235,38 +176,13 @@ export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso 
                 name="password"
                 type="password"
                 required
-                minLength={modo === 'registro' ? 8 : 1}
-                placeholder={modo === 'registro' ? 'Mínimo 8 caracteres' : '••••••••'}
+                minLength={1}
+                placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="mt-1 h-10 w-full rounded-lg border border-[var(--borde-control)] bg-[var(--color-inset)] px-3 text-sm text-[var(--color-tinta)]"
               />
             </div>
-
-            {modo === 'registro' && (
-              <div>
-                <label
-                  htmlFor="rolRegistro"
-                  className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
-                >
-                  Perfil inicial
-                </label>
-                <select
-                  id="rolRegistro"
-                  value={rolRegistro}
-                  onChange={(e) =>
-                    setRolRegistro(
-                      e.target.value as 'RECEPCION' | 'ADMIN_BODEGA' | 'ESPECIALISTA',
-                    )
-                  }
-                  className="mt-1 h-10 w-full rounded-lg border border-[var(--borde-control)] bg-[var(--color-inset)] px-3 text-sm text-[var(--color-tinta)]"
-                >
-                  <option value="RECEPCION">Recepción (agenda y citas)</option>
-                  <option value="ADMIN_BODEGA">Administrador de Bodega (inventario)</option>
-                  <option value="ESPECIALISTA">Especialista clínico</option>
-                </select>
-              </div>
-            )}
 
             {error && (
               <div
@@ -282,13 +198,7 @@ export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso 
               disabled={loading}
               className="btn-tactil h-10 w-full rounded-lg bg-clinica-600 text-sm font-semibold text-white hover:bg-clinica-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading
-                ? modo === 'login'
-                  ? 'Ingresando...'
-                  : 'Creando cuenta...'
-                : modo === 'login'
-                  ? 'Iniciar sesión'
-                  : 'Crear cuenta y entrar'}
+              {loading ? 'Ingresando...' : 'Iniciar sesión'}
             </button>
           </form>
 

@@ -6,6 +6,19 @@ import {
 } from './permisos';
 
 describe('permisos de horarios de especialistas', () => {
+  it('mantiene permisos base para especialistas y roles desconocidos', () => {
+    expect(permisosPorDefectoParaRol('ESPECIALISTA')).toEqual([
+      'agenda:ver',
+      'agenda:gestionar',
+    ]);
+    expect(permisosPorDefectoParaRol('ROL_DESCONOCIDO')).toEqual([
+      'agenda:ver',
+      'agenda:gestionar',
+      'citas:agendar',
+      'inventario:ver',
+    ]);
+  });
+
   it('incluye gestión de horarios para recepción, administración y propiedad', () => {
     for (const rol of ['RECEPCION', 'RECEPCIONISTA', 'ADMIN', 'OWNER']) {
       expect(permisosPorDefectoParaRol(rol)).toContain('horarios:gestionar');

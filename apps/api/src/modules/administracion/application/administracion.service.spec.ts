@@ -179,4 +179,148 @@ describe('AdministracionService', () => {
       }),
     ).rejects.toThrow();
   });
+
+  it('lista y crea usuarios normalizando correo, nombre y permisos', async () => {
+    const repo = crearRepo();
+    const service = new AdministracionService(repo);
+
+    await expect(service.listarUsuarios(consultorioId)).resolves.toEqual([]);
+    await service.crearUsuario(consultorioId, {
+      email: '  Nuevo@Clinica.EC ',
+      password: 'ClaveSegura123',
+      nombreCompleto: '  Ana Pérez  ',
+      rol: 'RECEPCION',
+      permisos: ['citas:agendar'],
+    });
+
+    expect(repo.listarUsuarios).toHaveBeenCalledWith(consultorioId);
+    expect(repo.crearUsuario).toHaveBeenCalledWith(
+      consultorioId,
+      expect.objectContaining({
+        email: 'nuevo@clinica.ec',
+        nombreCompleto: 'Ana Pérez',
+        rol: 'RECEPCION',
+        permisos: ['citas:agendar'],
+      }),
+    );
+    const datos = vi.mocked(repo.crearUsuario).mock.calls[0][1];
+    expect(datos.passwordHash).not.toBe('ClaveSegura123');
+    expect(datos.passwordHash).toMatch(/^\$argon2/);
+  });
+
+  it('actualiza usuarios limpiando campos opcionales y desactiva a otros usuarios', async () => {
+    const repo = crearRepo();
+    const service = new AdministracionService(repo);
+
+    await service.actualizarUsuario(consultorioId, 'u-admin', 'u-1', {
+      nombreCompleto: '  Ana Pérez  ',
+      rol: 'ADMIN_BODEGA',
+      permisos: ['inventario:ver'],
+      activo: true,
+    });
+    expect(repo.actualizarUsuario).toHaveBeenCalledWith(consultorioId, 'u-1', {
+      nombreCompleto: 'Ana Pérez',
+      rol: 'ADMIN_BODEGA',
+      permisos: ['inventario:ver'],
+      activo: true,
+    });
+
+    await service.actualizarUsuario(consultorioId, 'u-admin', 'u-1', {});
+    expect(repo.actualizarUsuario).toHaveBeenLastCalledWith(
+      consultorioId,
+      'u-1',
+      {},
+    );
+    await expect(
+      service.desactivarUsuario(consultorioId, 'u-admin', 'u-1'),
+    ).resolves.toEqual({ id: 'u-1' });
+    expect(repo.desactivarUsuario).toHaveBeenCalledWith(consultorioId, 'u-1');
+  });
+
+  it('lista, actualiza y desactiva especialistas invalidando su caché', async () => {
+    const repo = crearRepo();
+    const cache = {
+      obtener: vi.fn(),
+      guardar: vi.fn(),
+      eliminar: vi.fn().mockResolvedValue(undefined),
+    };
+    const service = new AdministracionService(repo, cache);
+
+    await expect(service.listarEspecialistas(consultorioId)).resolves.toEqual([]);
+    await service.actualizarEspecialista(consultorioId, 'e-1', {
+      registroProfesional: ' msp-888 ',
+      nombreCompleto: ' Dra. Ana Pérez ',
+      especialidad: ' Ortodoncia ',
+      sillonOCabina: '   ',
+      horarioLaboral: { dias: [2, 1, 2], inicio: '08:30', fin: '16:30' },
+      activo: false,
+    });
+
+    expect(repo.actualizarEspecialista).toHaveBeenCalledWith(consultorioId, 'e-1', {
+      registroProfesional: 'MSP-888',
+      nombreCompleto: 'Dra. Ana Pérez',
+      especialidad: 'Ortodoncia',
+      sillonOCabina: null,
+      horarioLaboral: { dias: [1, 2], inicio: '08:30', fin: '16:30' },
+      activo: false,
+    });
+    await expect(
+      service.desactivarEspecialista(consultorioId, 'e-1'),
+    ).resolves.toEqual({ id: 'e-1' });
+    expect(repo.desactivarEspecialista).toHaveBeenCalledWith(consultorioId, 'e-1');
+    expect(cache.eliminar).toHaveBeenCalledTimes(2);
+  });
+
+  it('lista, crea, actualiza y desactiva servicios normalizando los datos', async () => {
+    const repo = crearRepo();
+    const cache = {
+      obtener: vi.fn(),
+      guardar: vi.fn(),
+      eliminar: vi.fn().mockResolvedValue(undefined),
+    };
+    const service = new AdministracionService(repo, cache);
+
+    await expect(service.listarServicios(consultorioId)).resolves.toEqual([]);
+    await service.crearServicio(consultorioId, {
+      codigo: ' pro-010 ',
+      nombre: ' Profilaxis ',
+      descripcion: '  Limpieza dental  ',
+      tipo: 'PROCEDIMIENTO',
+      duracionMinutos: 45,
+      precioBase: 35,
+    });
+    expect(repo.crearServicio).toHaveBeenCalledWith(consultorioId, {
+      codigo: 'PRO-010',
+      nombre: 'Profilaxis',
+      descripcion: 'Limpieza dental',
+      tipo: 'PROCEDIMIENTO',
+      duracionMinutos: 45,
+      precioBase: 35,
+      requiereInsumos: true,
+    });
+
+    await service.actualizarServicio(consultorioId, 's-1', {
+      nombre: ' Profilaxis premium ',
+      descripcion: '   ',
+      tipo: 'VALORACION',
+      duracionMinutos: 30,
+      precioBase: 25,
+      requiereInsumos: false,
+      activo: false,
+    });
+    expect(repo.actualizarServicio).toHaveBeenCalledWith(consultorioId, 's-1', {
+      nombre: 'Profilaxis premium',
+      descripcion: null,
+      tipo: 'VALORACION',
+      duracionMinutos: 30,
+      precioBase: 25,
+      requiereInsumos: false,
+      activo: false,
+    });
+    await expect(service.desactivarServicio(consultorioId, 's-1')).resolves.toEqual({
+      id: 's-1',
+    });
+    expect(repo.desactivarServicio).toHaveBeenCalledWith(consultorioId, 's-1');
+    expect(cache.eliminar).toHaveBeenCalledTimes(3);
+  });
 });

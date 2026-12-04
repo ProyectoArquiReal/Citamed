@@ -40,6 +40,40 @@ describe('ListarCitasPorRangoUseCase', () => {
     ).rejects.toMatchObject({ statusCode: 400, code: 'INVALID_DATE_RANGE' });
   });
 
+  it('rechaza parámetros de fecha faltantes y un UUID de servicio inválido', async () => {
+    const useCase = new ListarCitasPorRangoUseCase(crearRepo());
+    await expect(useCase.execute(consultorioId, { desde: '2026-12-01' })).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'INVALID_DATE_RANGE',
+    });
+    await expect(
+      useCase.execute(consultorioId, {
+        desde: '2026-12-01',
+        hasta: '2026-12-07',
+        servicioId: 'servicio-inválido',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400, code: 'INVALID_SERVICE_ID' });
+  });
+
+  it('usa la consulta diaria si el repositorio no implementa rangos', async () => {
+    const repo: CitaRepository = {
+      listarPorFecha: vi.fn().mockResolvedValue(['cita-del-día']),
+      conTransaccionDelConsultorio: vi.fn(),
+    };
+    const useCase = new ListarCitasPorRangoUseCase(repo);
+
+    await expect(
+      useCase.execute(consultorioId, {
+        desde: '2026-12-01',
+        hasta: '2026-12-01',
+      }),
+    ).resolves.toEqual(['cita-del-día']);
+    expect(repo.listarPorFecha).toHaveBeenCalledWith(
+      consultorioId,
+      expect.objectContaining({ value: '2026-12-01' }),
+    );
+  });
+
   it('rechaza rangos superiores a 366 días', async () => {
     const useCase = new ListarCitasPorRangoUseCase(crearRepo());
     await expect(

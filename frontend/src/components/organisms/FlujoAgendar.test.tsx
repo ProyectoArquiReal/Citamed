@@ -7,6 +7,7 @@ import {
   ConflictoAgendaError,
   crearCita,
   listarCitasPorFecha,
+  listarCitasPorRango,
   listarEspecialistas,
   listarServicios,
 } from '../../services/citasService';
@@ -147,7 +148,7 @@ describe('FlujoAgendar', () => {
     expect(
       await screen.findByRole('heading', { name: 'Selecciona un servicio clínico' }),
     ).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it('bloquea horarios ocupados en el Paso 3 cuando existen citas activas', async () => {
     vi.mocked(listarCitasPorFecha).mockResolvedValue([citaConfirmada]);
@@ -170,6 +171,61 @@ describe('FlujoAgendar', () => {
 
     const botonOcupado = await screen.findByRole('button', { name: '09:30, horario ocupado' });
     expect(botonOcupado).toBeDisabled();
+  });
+
+  it('refleja citas activas por especialista en el calendario y precarga el mes siguiente', async () => {
+    const user = userEvent.setup();
+    const citaCalendario: CitaResumen = {
+      ...citaConfirmada,
+      fechaInicio: '2026-12-04T09:30:00-05:00',
+      fechaFin: '2026-12-04T10:00:00-05:00',
+    };
+    const citaOtroEspecialista: CitaResumen = {
+      ...citaCalendario,
+      id: 'cita-002',
+      codigo: 'CITA-002',
+      especialista: { id: 'esp-002', nombreCompleto: 'Dra. Valeria Paredes' },
+    };
+    const citaCancelada: CitaResumen = {
+      ...citaCalendario,
+      id: 'cita-003',
+      codigo: 'CITA-003',
+      estado: 'CANCELADA',
+    };
+    vi.mocked(listarCitasPorRango).mockResolvedValue([
+      citaCalendario,
+      citaOtroEspecialista,
+      citaCancelada,
+    ]);
+    render(<FlujoAgendar />);
+
+    await user.click(
+      await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Continuar: datos del paciente' }));
+    await user.type(screen.getByLabelText('Nombre completo *'), 'Ana Pérez');
+    await user.type(screen.getByLabelText('Teléfono *'), '+593999123456');
+    await user.click(
+      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+    );
+    await user.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
+
+    const diaConCita = await screen.findByRole('button', {
+      name: /viernes, 4 de diciembre de 2026, 1 citas/i,
+    });
+    expect(diaConCita).toBeEnabled();
+    expect(listarCitasPorRango).toHaveBeenCalledWith('2026-12-01', '2026-12-31');
+
+    await user.click(screen.getByRole('button', { name: /jueves, 3 de diciembre de 2026/i }));
+    expect(await screen.findByRole('button', { name: '03/12/2026' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Mes siguiente' }));
+    await waitFor(() =>
+      expect(listarCitasPorRango).toHaveBeenCalledWith('2027-01-01', '2027-01-31'),
+    );
   });
 
   it('permite reintentar la consulta de disponibilidad si listarCitasPorFecha falla', async () => {

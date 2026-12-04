@@ -3,7 +3,12 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
-import { ActualizarHorarioEspecialistaDto } from './administracion.dto';
+import {
+  ActualizarEspecialistaDto,
+  ActualizarHorarioEspecialistaDto,
+  CrearEspecialistaDto,
+  HorarioLaboralDto,
+} from './administracion.dto';
 
 describe('ActualizarHorarioEspecialistaDto', () => {
   it.each([
@@ -56,5 +61,21 @@ describe('ActualizarHorarioEspecialistaDto', () => {
     expect(mensajes).toContain('Cada día laboral debe ser un número entero.');
     expect(mensajes).toContain('La hora de inicio debe enviarse como texto.');
     expect(mensajes).toContain('La hora de fin debe enviarse como texto.');
+  });
+
+  it('transforma horarios anidados al crear o actualizar especialistas', () => {
+    const horario = { dias: [1, 3, 5], inicio: '08:00', fin: '16:00' };
+    const crear = plainToInstance(CrearEspecialistaDto, {
+      registroProfesional: 'MSP-001',
+      nombreCompleto: 'Dra. Ana Torres',
+      especialidad: 'Odontología',
+      horarioLaboral: horario,
+    });
+    const actualizar = plainToInstance(ActualizarEspecialistaDto, {
+      horarioLaboral: horario,
+    });
+
+    expect(crear.horarioLaboral).toBeInstanceOf(HorarioLaboralDto);
+    expect(actualizar.horarioLaboral).toBeInstanceOf(HorarioLaboralDto);
   });
 });

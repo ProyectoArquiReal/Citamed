@@ -78,4 +78,26 @@ describe('RegistrarUsuarioUseCase', () => {
       }),
     ).rejects.toMatchObject({ statusCode: 400, code: 'WEAK_PASSWORD' });
   });
+
+  it('informa cuando el repositorio o el hasher no ofrecen registro', async () => {
+    const useCase = new RegistrarUsuarioUseCase(
+      {
+        buscarUsuariosActivosPorCorreo: vi.fn(),
+        registrarAccesoSiConsultorioActivo: vi.fn(),
+      },
+      { verificar: vi.fn() },
+      { emitir: vi.fn() },
+    );
+
+    await expect(
+      useCase.execute({
+        nombreCompleto: 'Ana Torres',
+        correoElectronico: 'ana@clinica.ec',
+        contrasena: 'PasswordSegura123',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 501,
+      code: 'REGISTRATION_UNAVAILABLE',
+    });
+  });
 });
