@@ -23,7 +23,16 @@ type ServicioCatalogo = {
   duracionMinutos: number;
 };
 
-type EspecialistaCatalogo = { id: string };
+type HorarioLaboral = {
+  dias: number[];
+  inicio: string;
+  fin: string;
+};
+
+type EspecialistaCatalogo = {
+  id: string;
+  horarioLaboral: HorarioLaboral;
+};
 
 function parsePdf(
   response: NodeJS.ReadableStream,
@@ -68,20 +77,52 @@ function fechaComoTexto(fecha: Date): string {
   return fecha.toISOString().slice(0, 10);
 }
 
+function minutosDeHora(hora: string): number | undefined {
+  const coincidencia = /^(\d{2}):(\d{2})$/.exec(hora);
+  if (!coincidencia) return undefined;
+  const horas = Number(coincidencia[1]);
+  const minutos = Number(coincidencia[2]);
+  if (horas > 23 || minutos > 59) return undefined;
+  return horas * 60 + minutos;
+}
+
+function diaIsoDeFecha(fecha: Date): number {
+  const diaSemana = fecha.getUTCDay();
+  return diaSemana === 0 ? 7 : diaSemana;
+}
+
 async function buscarHorarioLibre(
   consultarCitas: (fecha: string) => Promise<{ status: number; body: { data: unknown } }>,
-  especialistaId: string,
+  especialista: EspecialistaCatalogo,
   duracionMinutos: number,
 ): Promise<{ fecha: string; fechaInicio: string }> {
   const hoy = fechaLocalDeHoy();
   const inicioMinutos = 14 * 60;
+  const inicioEspecialista = minutosDeHora(especialista.horarioLaboral.inicio);
+  const finEspecialista = minutosDeHora(especialista.horarioLaboral.fin);
+  if (
+    inicioEspecialista === undefined ||
+    finEspecialista === undefined ||
+    inicioMinutos < inicioEspecialista ||
+    inicioMinutos + duracionMinutos > finEspecialista
+  ) {
+    throw new Error(
+      `El especialista ${especialista.id} no tiene una franja que incluya las 14:00.`,
+    );
+  }
   const inicioUtc = (fecha: string) =>
     new Date(`${fecha}T14:00:00-05:00`).getTime();
 
   for (let desplazamiento = 30; desplazamiento < 395; desplazamiento += 1) {
     const fecha = new Date(hoy.getTime() + desplazamiento * 86_400_000);
-    const diaSemana = fecha.getUTCDay();
-    if (diaSemana === 0 || diaSemana === 6) continue;
+    const diaIso = diaIsoDeFecha(fecha);
+    if (
+      diaIso === 6 ||
+      diaIso === 7 ||
+      !especialista.horarioLaboral.dias.includes(diaIso)
+    ) {
+      continue;
+    }
 
     const fechaTexto = fechaComoTexto(fecha);
     const citasResponse = await consultarCitas(fechaTexto);
@@ -91,7 +132,7 @@ async function buscarHorarioLibre(
     const fin = inicio + duracionMinutos * 60_000;
     const horarioOcupado = citas.some((cita) => {
       if (
-        cita.especialista?.id !== especialistaId ||
+        cita.especialista?.id !== especialista.id ||
         !ESTADOS_QUE_RESERVAN.has(cita.estado)
       ) {
         return false;
@@ -166,14 +207,29 @@ describe('Concurrencia PostgreSQL de citas', () => {
     const servicios = serviciosResponse.body.data as ServicioCatalogo[];
     const servicio = servicios.find((item) => item.tipo === 'VALORACION');
     const especialistas = especialistasResponse.body.data as EspecialistaCatalogo[];
-    const especialista = especialistas[0];
-    if (!servicio || !especialista) {
-      throw new Error('La base de prueba debe incluir un servicio VALORACION y un especialista activo.');
+    if (!servicio) {
+      throw new Error('La base de prueba debe incluir un servicio VALORACION.');
+    }
+    const especialista = especialistas.find((item) => {
+      const inicio = minutosDeHora(item.horarioLaboral.inicio);
+      const fin = minutosDeHora(item.horarioLaboral.fin);
+      return (
+        item.horarioLaboral.dias.some((dia) => dia >= 1 && dia <= 5) &&
+        inicio !== undefined &&
+        fin !== undefined &&
+        inicio <= 14 * 60 &&
+        fin >= 14 * 60 + servicio.duracionMinutos
+      );
+    });
+    if (!especialista) {
+      throw new Error(
+        'La base de prueba debe incluir un especialista activo con horario laborable que cubra las 14:00.',
+      );
     }
 
     const horario = await buscarHorarioLibre(
       (fecha) => getApi(`/api/citas?fecha=${fecha}`),
-      especialista.id,
+      especialista,
       servicio.duracionMinutos,
     );
     const respuestas = await Promise.all(

@@ -82,8 +82,24 @@ export interface UnidadTrabajoCita {
   ): Promise<void>;
 }
 
+/**
+ * Filtros soportados para consultas de agenda por período (día, semana, mes, año o rango).
+ */
+export interface FiltrosRangoCitas {
+  desde: FechaAgenda;
+  hasta: FechaAgenda;
+  especialistaId?: string;
+  servicioId?: string;
+  estado?: EstadoCitaValor;
+  busqueda?: string;
+}
+
 export interface CitaRepository {
   listarPorFecha(consultorioId: string, fecha: FechaAgenda): Promise<CitaEnAgenda[]>;
+  listarPorRango?(
+    consultorioId: string,
+    filtros: FiltrosRangoCitas,
+  ): Promise<CitaEnAgenda[]>;
   conTransaccionDelConsultorio<T>(
     consultorioId: string,
     trabajo: (unidadTrabajo: UnidadTrabajoCita) => Promise<T>,

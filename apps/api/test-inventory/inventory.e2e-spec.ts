@@ -96,8 +96,8 @@ describe('inventario y recetas sobre PostgreSQL con RLS', () => {
         return result.rows[0];
       },
     );
-    expect(Number(estadoPersistencia.insumos)).toBe(8);
-    expect(Number(estadoPersistencia.recetas)).toBe(8);
+    expect(Number(estadoPersistencia.insumos)).toBe(14);
+    expect(Number(estadoPersistencia.recetas)).toBe(14);
     expect(Number(estadoPersistencia.insumosConStockInicial)).toBe(8);
     expect(Number(estadoPersistencia.recetasValoracion)).toBe(0);
     expect(estadoPersistencia.rlsForzado).toBe(true);
@@ -114,7 +114,7 @@ describe('inventario y recetas sobre PostgreSQL con RLS', () => {
       }>;
     }>('/api/insumos', recepcionToken);
     expect(insumosResponse.status).toBe(200);
-    expect(insumosResponse.body.data).toHaveLength(8);
+    expect(insumosResponse.body.data).toHaveLength(14);
     const hipoclorito = insumosResponse.body.data.find(
       (item) => item.id === hipocloritoId,
     );

@@ -8,7 +8,7 @@ const DRA_MORALES = { id: "esp-001", nombreCompleto: "Dr. Carlos Mendoza" };
 const DR_RUIZ = { id: "esp-002", nombreCompleto: "Dra. Valeria Paredes" };
 
 const VALORACION = { id: "srv-1", nombre: "Valoración Odontológica Inicial", tipo: "VALORACION" as const };
-const CONTROL = { id: "srv-2", nombre: "Control post-tratamiento", tipo: "VALORACION" as const };
+const CONTROL = { id: "srv-2", nombre: "Control postratamiento", tipo: "VALORACION" as const };
 const ENDODONCIA = { id: "srv-3", nombre: "Endodoncia", tipo: "PROCEDIMIENTO" as const };
 const PROFILAXIS = { id: "srv-4", nombre: "Profilaxis dental", tipo: "PROCEDIMIENTO" as const };
 

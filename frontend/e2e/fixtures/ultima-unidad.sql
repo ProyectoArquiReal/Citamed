@@ -10,6 +10,26 @@ BEGIN;
 -- Contexto multi-tenant requerido por FORCE ROW LEVEL SECURITY (consultorio del seed).
 SELECT set_config('app.current_consultorio_id', '01935a00-0000-7000-8000-000000000001', true);
 
+-- Limpieza de corridas anteriores: devuelve lo comprometido y cancela los turnos E2E que quedaron reservados.
+UPDATE insumos i
+SET stock_comprometido = i.stock_comprometido - pendiente.cantidad
+FROM (
+    SELECT r.insumo_id, SUM(r.cantidad) AS cantidad
+    FROM cita_insumo_reservas r
+    JOIN citas c ON c.id = r.cita_id
+    WHERE c.paciente_nombre LIKE 'E2E %' AND c.estado = 'RESERVADA' AND r.estado = 'COMPROMETIDO'
+    GROUP BY r.insumo_id
+) pendiente
+WHERE i.id = pendiente.insumo_id;
+
+UPDATE cita_insumo_reservas r SET estado = 'LIBERADO'
+FROM citas c
+WHERE c.id = r.cita_id AND c.paciente_nombre LIKE 'E2E %'
+  AND c.estado = 'RESERVADA' AND r.estado = 'COMPROMETIDO';
+
+UPDATE citas SET estado = 'CANCELADA', motivo_cancelacion = 'Limpieza fixture E2E'
+WHERE paciente_nombre LIKE 'E2E %' AND estado = 'RESERVADA';
+
 -- Insumo de prueba: Stock Físico = 1, Comprometido = 0 → Disponible Real = 1 (la última unidad).
 INSERT INTO insumos (id, consultorio_id, sku, nombre, unidad_medida, stock_fisico, stock_comprometido, stock_minimo)
 VALUES ('01935a00-0000-7000-8000-0000000000e2', '01935a00-0000-7000-8000-000000000001',
@@ -21,9 +41,5 @@ INSERT INTO receta_items (consultorio_id, servicio_id, insumo_id, cantidad_reque
 VALUES ('01935a00-0000-7000-8000-000000000001', '01935a00-0000-7000-8000-000000000033',
         '01935a00-0000-7000-8000-0000000000e2', 1)
 ON CONFLICT (consultorio_id, servicio_id, insumo_id) DO UPDATE SET cantidad_requerida = 1;
-
--- Limpieza de corridas anteriores: libera turnos de pacientes E2E que quedaron reservados.
-UPDATE citas SET estado = 'CANCELADA', motivo_cancelacion = 'Limpieza fixture E2E'
-WHERE paciente_nombre LIKE 'E2E %' AND estado = 'RESERVADA';
 
 COMMIT;

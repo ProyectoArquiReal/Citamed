@@ -2,6 +2,30 @@
 
 Plataforma **Micro-SaaS B2B** diseñada para consultorios odontológicos, estéticos y podológicos (1 a 3 sillones) que vincula en tiempo real la disponibilidad de la agenda médica con el **Top 15 de insumos críticos** mediante contabilidad de inventario en dos fases (*Stock Físico*, *Stock Comprometido* y *Stock Disponible Real*) y **Bloqueo Preventivo**.
 
+## Novedades en integración (`v0.3.0` — Gestión Clínica Integral para Clínica Única)
+
+> **Alcance actual:** Esta entrega opera sobre la instancia de demostración **Clínica Dental Sonrisa Integral** (incluyendo creación y administración de usuarios internos). El alta multi-clínica / onboarding de nuevas instancias independientes queda planificado para **`v1.0.0`**.
+
+1. **Rediseño UX/UI Clínico:**
+   - Sistema visual basado en papel clínico cálido (`#f7f8f6`), tinta en 4 niveles, acento teal quirúrgico (`#0b726d`), tipografía **Plus Jakarta Sans + JetBrains Mono** (números tabulares) y riel lateral unificado (`AppLayout`).
+   - Transiciones táctiles rápidas (`--ease-out`), soporte `prefers-reduced-motion`, foco accesible y superficies de navegador estilizadas.
+
+2. **Calendario Mensual Interactivo en `/agendar`:**
+   - Nuevo componente `CalendarioMes` que muestra días laborales del especialista seleccionado, ocupación real del mes por día y selección directa de franjas horarias.
+
+3. **Agenda por Períodos estilo Google Sheets en `/agenda`:**
+   - Selector de granularidad **Día · Semana (eligiendo semana ISO) · Mes (eligiendo mes) · Año · Rango personalizado**.
+   - Tabla estilo hoja de cálculo (`TablaCitasSheets`) con numeración de filas, encabezados fijos ordenables, búsqueda instantánea, filtros por especialista/servicio/estado, densidad compacta/cómoda, acciones rápidas en línea y **exportación a CSV (UTF-8 BOM)** lista para Google Sheets o Excel.
+   - Soporte backend en `GET /api/citas?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (con filtros opcionales `especialistaId`, `servicioId`, `estado`, `q`) manteniendo 100% compatibilidad con `?fecha=YYYY-MM-DD`.
+
+4. **Suite de Administración para Clínica Única (`/administracion` + `/inventario` + `/registro`):**
+   - **Registro de usuarios (`/registro` y `POST /api/auth/register`):** alta interna en Clínica Sonrisa con Argon2id y emisión inmediata de JWT con permisos.
+   - **Usuarios y Permisos (`/api/admin/usuarios`):** crear/editar/desactivar personal y activar o revocar permisos granulares (`agenda:ver`, `agenda:gestionar`, `citas:agendar`, `inventario:ver`, `inventario:gestionar`, `especialistas:gestionar`, `servicios:gestionar`, `usuarios:gestionar`).
+   - **Especialistas y Horarios (`/api/admin/especialistas`):** CRUD de especialistas + editor interactivo de días laborales y jornada horaria semanal con invalidación automática de caché Redis.
+   - **Productos/Insumos (`/api/insumos`) y Servicios Clínicos (`/api/admin/servicios`):** alta, edición y baja lógica segura además de reposición y recetas.
+   - **Migración SQL:** `database/migrations/0006_gestion_clinica_permisos.sql` + cuenta `OWNER` de demostración en `database/seeds/seed.sql` (`admin@sonrisaintegral.ec` / `ClinicaDemo2026!`).
+   - **Guía de integración y despliegue (`v0.3.0`):** [docs/GUIA_INTEGRACION_STUDIO_v030.md](docs/GUIA_INTEGRACION_STUDIO_v030.md).
+
 ---
 
 ## Enlaces del Proyecto
@@ -62,7 +86,7 @@ npm ci
 npm run start:dev
 ```
 - **Migraciones (`database/migrations/`):** `0001_inits_schema.sql` (esquema + RLS + `EXCLUDE USING gist`), `0002_compatibilidad_citas_login.sql`, `0003_inventario_movimientos.sql` (reservas de insumos por cita + auditoría de movimientos), `0004_mfa_cuenta_demo_bodega.sql` (deshabilita MFA solo para la cuenta demo de Bodega) y `0005_persistencia_poliglota.sql` (clave del adjunto e índices FTS).
-- **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` (contraseña solo dev: `ClinicaDemo2026!`), ocho insumos odontológicos y recetas para `PRO-001` y `PRO-002`. La carga es idempotente y establece el contexto RLS del consultorio demo.
+- **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` `), ocho insumos odontológicos y recetas para `PRO-001` y `PRO-002`. La carga es idempotente y establece el contexto RLS del consultorio demo.
 - **Endpoints v0.1.0:**
   - `GET /api/health` (`200` / `503` verificando PostgreSQL)
   - `POST /api/auth/login` (`{ accessToken, tokenType, expiresIn, user }`)

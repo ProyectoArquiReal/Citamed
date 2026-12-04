@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { DatabaseService } from '../../../shared/database/database.service';
 import { ClienteTransaccional } from '../application/cliente-transaccional';
@@ -74,6 +78,124 @@ describe('PostgresInventarioRepository', () => {
         alertaReposicion: true,
       },
     ]);
+  });
+
+  it('crea un insumo en el consultorio y rechaza un SKU duplicado', async () => {
+    const nuevoInsumo = {
+      sku: 'OD-GUANTES',
+      nombre: 'Guantes de nitrilo',
+      categoria: 'BIOSEGURIDAD',
+      unidadMedida: 'CAJA',
+      stockFisico: 20,
+      stockMinimo: 5,
+      esCritico: true,
+    };
+    const { repository, query, db } = crearRepositorio([
+      respuesta(),
+      respuesta({
+        id: 'insumo-2',
+        ...nuevoInsumo,
+        stockComprometido: 0,
+      }),
+    ]);
+
+    await expect(repository.crearInsumo('consultorio-1', nuevoInsumo)).resolves.toEqual({
+      id: 'insumo-2',
+      ...nuevoInsumo,
+      stockComprometido: 0,
+      stockDisponibleReal: 20,
+      alertaReposicion: false,
+    });
+    expect(db.withTenantTx).toHaveBeenCalledWith('consultorio-1', expect.any(Function));
+    expect(query.mock.calls[1][0]).toContain('INSERT INTO insumos');
+    expect(query.mock.calls[1][1]).toEqual([
+      'consultorio-1',
+      'OD-GUANTES',
+      'Guantes de nitrilo',
+      'BIOSEGURIDAD',
+      'CAJA',
+      20,
+      5,
+      true,
+    ]);
+
+    const duplicado = crearRepositorio([respuesta({ id: 'insumo-existente' })]);
+    await expect(
+      duplicado.repository.crearInsumo('consultorio-1', nuevoInsumo),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(duplicado.query).toHaveBeenCalledOnce();
+  });
+
+  it('actualiza los metadatos del insumo y reporta cuando no está activo', async () => {
+    const datos = {
+      nombre: 'Anestesia local',
+      categoria: 'ANESTESIA',
+      unidadMedida: 'UNIDAD',
+      stockMinimo: 4,
+      esCritico: false,
+    };
+    const { repository, query } = crearRepositorio([
+      respuesta({
+        ...insumoDb,
+        sku: 'AN-01',
+        categoria: 'ANESTESIA',
+        nombre: 'Anestesia local',
+        unidadMedida: 'UNIDAD',
+        stockMinimo: 4,
+        esCritico: false,
+      }),
+    ]);
+
+    await expect(
+      repository.actualizarInsumo('consultorio-1', 'insumo-1', datos),
+    ).resolves.toMatchObject({
+      id: 'insumo-1',
+      sku: 'AN-01',
+      nombre: 'Anestesia local',
+      categoria: 'ANESTESIA',
+      unidadMedida: 'UNIDAD',
+      stockMinimo: 4,
+      esCritico: false,
+    });
+    expect(query.mock.calls[0][0]).toContain('version = version + 1');
+    expect(query.mock.calls[0][1]).toEqual([
+      'insumo-1',
+      'Anestesia local',
+      'ANESTESIA',
+      'UNIDAD',
+      4,
+      false,
+    ]);
+
+    const noEncontrado = crearRepositorio([respuesta()]);
+    await expect(
+      noEncontrado.repository.actualizarInsumo('consultorio-1', 'insumo-1', {}),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('elimina lógicamente el insumo solo cuando no tiene stock comprometido', async () => {
+    const { repository, query } = crearRepositorio([
+      respuesta({ id: 'insumo-1', stockComprometido: 0 }),
+      respuesta(),
+    ]);
+    await expect(
+      repository.eliminarInsumo('consultorio-1', 'insumo-1'),
+    ).resolves.toEqual({ id: 'insumo-1' });
+    expect(query.mock.calls[0][0]).toContain('FOR UPDATE');
+    expect(query.mock.calls[1][0]).toContain('activo = FALSE');
+
+    const comprometido = crearRepositorio([
+      respuesta({ id: 'insumo-1', stockComprometido: 1 }),
+    ]);
+    await expect(
+      comprometido.repository.eliminarInsumo('consultorio-1', 'insumo-1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(comprometido.query).toHaveBeenCalledOnce();
+
+    const eliminado = crearRepositorio([respuesta()]);
+    await expect(
+      eliminado.repository.eliminarInsumo('consultorio-1', 'insumo-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('reponer solo aumenta el stock físico y registra el motivo en la misma transacción', async () => {

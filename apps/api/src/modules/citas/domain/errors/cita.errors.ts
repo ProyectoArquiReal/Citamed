@@ -8,7 +8,7 @@ export class FechaAgendaInvalidaError extends DomainError {
 
 export class FechaInicioInvalidaError extends DomainError {
   constructor() {
-    super('fechaInicio debe ser una fecha ISO-8601 válida con zona horaria.');
+    super('La fecha de inicio debe tener un formato ISO-8601 válido e incluir una zona horaria.');
   }
 }
 

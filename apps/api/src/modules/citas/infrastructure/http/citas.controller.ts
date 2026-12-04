@@ -23,6 +23,7 @@ import { CambiarEstadoCitaDto } from '../../application/dto/cambiar-estado-cita.
 import { ReservarCitaDto } from '../../application/dto/reservar-cita.dto';
 import { CambiarEstadoCitaUseCase } from '../../application/use-cases/cambiar-estado-cita.use-case';
 import { ListarCitasPorFechaUseCase } from '../../application/use-cases/listar-citas-por-fecha.use-case';
+import { ListarCitasPorRangoUseCase } from '../../application/use-cases/listar-citas-por-rango.use-case';
 import { ReservarCitaUseCase } from '../../application/use-cases/reservar-cita.use-case';
 import { ReservarCitaHttpDto } from './dto/reservar-cita-http.dto';
 import { CambiarEstadoCitaHttpDto } from './dto/cambiar-estado-cita-http.dto';
@@ -35,7 +36,7 @@ const uuidPipe = new ParseUUIDPipe({
   exceptionFactory: () =>
     new BadRequestException({
       code: 'INVALID_CITA_ID',
-      message: 'El id de la cita debe ser un UUID válido.',
+      message: 'El identificador de la cita debe ser un UUID válido.',
     }),
 });
 
@@ -47,13 +48,33 @@ export class CitasController {
     private readonly reservarCita: ReservarCitaUseCase,
     private readonly cambiarEstadoCita: CambiarEstadoCitaUseCase,
     private readonly guardarAdjuntoCita: GuardarAdjuntoCitaUseCase,
+    private readonly listarCitasPorRango?: ListarCitasPorRangoUseCase,
   ) {}
 
   @Get()
   async listar(
     @CurrentUser() usuario: DatosUsuarioAutenticado,
     @Query('fecha') fecha?: string,
+    @Query('desde') desde?: string,
+    @Query('hasta') hasta?: string,
+    @Query('especialistaId') especialistaId?: string,
+    @Query('servicioId') servicioId?: string,
+    @Query('estado') estado?: string,
+    @Query('q') q?: string,
   ) {
+    // Si se envían ?desde y ?hasta, se resuelve como consulta por período (semana/mes/año/rango).
+    if ((desde || hasta) && this.listarCitasPorRango) {
+      const data = await this.listarCitasPorRango.execute(usuario.consultorioId, {
+        desde,
+        hasta,
+        especialistaId,
+        servicioId,
+        estado,
+        busqueda: q,
+      });
+      return { data };
+    }
+
     const data = await this.listarCitasPorFecha.execute(
       usuario.consultorioId,
       fecha,

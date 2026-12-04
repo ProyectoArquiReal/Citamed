@@ -55,7 +55,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO agenda_app;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'usuarios') THEN
-    GRANT SELECT (id, consultorio_id, email, password_hash, nombre_completo, rol, mfa_habilitado, activo)
+    GRANT SELECT (id, consultorio_id, email, password_hash, nombre_completo, rol, permisos, mfa_habilitado, activo)
       ON public.usuarios TO agenda_auth;
   END IF;
 END

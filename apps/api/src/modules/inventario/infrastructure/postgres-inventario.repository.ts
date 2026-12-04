@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,6 +8,8 @@ import type { PoolClient } from 'pg';
 import { DatabaseService } from '../../../shared/database/database.service';
 import {
   alertaReposicion,
+  DatosActualizarInsumo,
+  DatosCrearInsumo,
   Insumo,
   InsumoInsuficiente,
   RecetaItem,
@@ -23,11 +26,14 @@ import { InventarioRepository } from '../application/inventario.repository';
 
 interface InsumoDbRow extends Record<string, unknown> {
   id: string;
+  sku?: string;
   nombre: string;
+  categoria?: string;
   unidadMedida: string;
   stockFisico: number | string;
   stockComprometido: number | string;
   stockMinimo: number | string;
+  esCritico?: boolean;
 }
 
 interface RecetaStockDbRow extends Record<string, unknown> {
@@ -59,13 +65,16 @@ function presentarInsumo(row: InsumoDbRow): Insumo {
 
   return {
     id: row.id,
+    ...(row.sku !== undefined ? { sku: row.sku } : {}),
     nombre: row.nombre,
+    ...(row.categoria !== undefined ? { categoria: row.categoria } : {}),
     unidadMedida: row.unidadMedida,
     stockFisico,
     stockComprometido,
     stockDisponibleReal: disponible,
     stockMinimo,
     alertaReposicion: alertaReposicion(disponible, stockMinimo),
+    ...(row.esCritico !== undefined ? { esCritico: row.esCritico } : {}),
   };
 }
 
@@ -78,16 +87,158 @@ export class PostgresInventarioRepository implements InventarioRepository {
       const result = await client.query<InsumoDbRow>(
         `SELECT
            id,
+           sku,
            nombre,
+           categoria,
            unidad_medida AS "unidadMedida",
            stock_fisico::FLOAT8 AS "stockFisico",
            stock_comprometido::FLOAT8 AS "stockComprometido",
-           stock_minimo::FLOAT8 AS "stockMinimo"
+           stock_minimo::FLOAT8 AS "stockMinimo",
+           es_critico AS "esCritico"
          FROM insumos
          WHERE activo = TRUE
          ORDER BY es_critico DESC, nombre ASC`,
       );
       return result.rows.map(presentarInsumo);
+    });
+  }
+
+  /**
+   * Crea un nuevo producto/insumo en el catálogo del consultorio.
+   */
+  async crearInsumo(consultorioId: string, datos: DatosCrearInsumo): Promise<Insumo> {
+    return this.db.withTenantTx(consultorioId, async (client) => {
+      const duplicado = await client.query<{ id: string }>(
+        'SELECT id FROM insumos WHERE LOWER(sku) = LOWER($1) LIMIT 1',
+        [datos.sku],
+      );
+      if (duplicado.rows[0]) {
+        throw new ConflictException({
+          code: 'DUPLICATE_INSUMO_SKU',
+          message: `Ya existe un insumo registrado con el SKU ${datos.sku}.`,
+        });
+      }
+
+      const result = await client.query<InsumoDbRow>(
+        `INSERT INTO insumos (
+           consultorio_id,
+           sku,
+           nombre,
+           categoria,
+           unidad_medida,
+           stock_fisico,
+           stock_comprometido,
+           stock_minimo,
+           es_critico,
+           activo
+         ) VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, TRUE)
+         RETURNING
+           id,
+           sku,
+           nombre,
+           categoria,
+           unidad_medida AS "unidadMedida",
+           stock_fisico::FLOAT8 AS "stockFisico",
+           stock_comprometido::FLOAT8 AS "stockComprometido",
+           stock_minimo::FLOAT8 AS "stockMinimo",
+           es_critico AS "esCritico"`,
+        [
+          consultorioId,
+          datos.sku,
+          datos.nombre,
+          datos.categoria,
+          datos.unidadMedida,
+          datos.stockFisico,
+          datos.stockMinimo,
+          datos.esCritico,
+        ],
+      );
+
+      return presentarInsumo(result.rows[0]);
+    });
+  }
+
+  /**
+   * Actualiza los datos editables de un insumo activo (nombre, categoría, unidad, mínimo, criticidad).
+   */
+  async actualizarInsumo(
+    consultorioId: string,
+    insumoId: string,
+    datos: DatosActualizarInsumo,
+  ): Promise<Insumo> {
+    return this.db.withTenantTx(consultorioId, async (client) => {
+      const updated = await client.query<InsumoDbRow>(
+        `UPDATE insumos
+         SET nombre = COALESCE($2, nombre),
+             categoria = COALESCE($3, categoria),
+             unidad_medida = COALESCE($4, unidad_medida),
+             stock_minimo = COALESCE($5::numeric, stock_minimo),
+             es_critico = COALESCE($6, es_critico),
+             version = version + 1
+         WHERE id = $1 AND activo = TRUE
+         RETURNING
+           id,
+           sku,
+           nombre,
+           categoria,
+           unidad_medida AS "unidadMedida",
+           stock_fisico::FLOAT8 AS "stockFisico",
+           stock_comprometido::FLOAT8 AS "stockComprometido",
+           stock_minimo::FLOAT8 AS "stockMinimo",
+           es_critico AS "esCritico"`,
+        [
+          insumoId,
+          datos.nombre ?? null,
+          datos.categoria ?? null,
+          datos.unidadMedida ?? null,
+          datos.stockMinimo ?? null,
+          datos.esCritico ?? null,
+        ],
+      );
+
+      if (!updated.rows[0]) {
+        throw new NotFoundException({
+          code: 'INSUMO_NOT_FOUND',
+          message: 'El insumo no existe o está inactivo en este consultorio.',
+        });
+      }
+
+      return presentarInsumo(updated.rows[0]);
+    });
+  }
+
+  /**
+   * Desactiva (baja lógica) un insumo si no tiene stock comprometido en citas activas.
+   */
+  async eliminarInsumo(consultorioId: string, insumoId: string): Promise<{ id: string }> {
+    return this.db.withTenantTx(consultorioId, async (client) => {
+      const actual = await client.query<{ id: string; stockComprometido: number }>(
+        `SELECT id, stock_comprometido::FLOAT8 AS "stockComprometido"
+         FROM insumos
+         WHERE id = $1 AND activo = TRUE
+         FOR UPDATE`,
+        [insumoId],
+      );
+      if (!actual.rows[0]) {
+        throw new NotFoundException({
+          code: 'INSUMO_NOT_FOUND',
+          message: 'El insumo no existe o ya fue eliminado.',
+        });
+      }
+      if (Number(actual.rows[0].stockComprometido) > 0) {
+        throw new ConflictException({
+          code: 'INSUMO_HAS_COMMITTED_STOCK',
+          message:
+            'No se puede eliminar un insumo con stock comprometido en citas reservadas.',
+        });
+      }
+
+      await client.query(
+        'UPDATE insumos SET activo = FALSE, version = version + 1 WHERE id = $1',
+        [insumoId],
+      );
+
+      return { id: insumoId };
     });
   }
 
@@ -402,7 +553,7 @@ export class PostgresInventarioRepository implements InventarioRepository {
     if (servicio.tipo !== 'PROCEDIMIENTO') {
       throw new BadRequestException({
         code: 'RECETA_NO_APLICA',
-        message: 'Solo los servicios PROCEDIMIENTO tienen Receta de Procedimiento.',
+        message: 'Solo los servicios de tipo PROCEDIMIENTO pueden tener recetas de insumos.',
       });
     }
   }
