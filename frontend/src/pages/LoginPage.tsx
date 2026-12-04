@@ -8,12 +8,12 @@ import { APP_VERSION } from '../constants/version';
 
 type ModoAcceso = 'login' | 'registro';
 
-/**
- * Pantalla de acceso unificada (Inicio de sesión + Registro de usuario para clínica única).
- */
+/** Pantalla de inicio de sesión para el personal; el autorregistro está deshabilitado. */
 export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso }) {
   const navigate = useNavigate();
-  const [modo, setModo] = useState<ModoAcceso>(modoInicial);
+  const [modo, setModo] = useState<ModoAcceso>(
+    modoInicial === 'registro' ? 'login' : modoInicial,
+  );
   const [nombreCompleto, setNombreCompleto] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -128,7 +128,7 @@ export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso 
         </p>
       </div>
 
-      {/* Panel derecho: formulario de acceso / registro */}
+      {/* Panel derecho: formulario de acceso */}
       <div className="flex items-center justify-center p-6 sm:p-10 lg:col-span-7">
         <div className="w-full max-w-md space-y-6 rounded-2xl border border-[var(--borde-sutil)] bg-[var(--color-superficie)] p-7 shadow-xs">
           <div className="space-y-1">
@@ -167,11 +167,10 @@ export function LoginPage({ modoInicial = 'login' }: { modoInicial?: ModoAcceso 
               type="button"
               role="tab"
               aria-selected={modo === 'registro'}
-              onClick={() => {
-                setModo('registro');
-                setError('');
-              }}
-              className={`btn-tactil inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold ${
+              aria-disabled="true"
+              disabled
+              title="El registro está deshabilitado en esta versión."
+              className={`btn-tactil inline-flex cursor-not-allowed items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold opacity-50 ${
                 modo === 'registro'
                   ? 'bg-[var(--color-superficie)] text-clinica-700 shadow-xs'
                   : 'text-[var(--color-tinta-secundaria)]'

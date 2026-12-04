@@ -128,7 +128,7 @@ export default function Administracion() {
         if (!cancelado) setCargando(false);
       }
     }
-    cargarTodo();
+    void cargarTodo();
     return () => {
       cancelado = true;
     };
@@ -433,10 +433,14 @@ export default function Administracion() {
                 </h2>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                  <label
+                    htmlFor="especialista-nombre"
+                    className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                  >
                     Nombre completo *
                   </label>
                   <input
+                    id="especialista-nombre"
                     type="text"
                     required
                     minLength={3}
@@ -449,10 +453,14 @@ export default function Administracion() {
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                    <label
+                      htmlFor="especialista-registro"
+                      className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                    >
                       Registro profesional *
                     </label>
                     <input
+                      id="especialista-registro"
                       type="text"
                       required
                       placeholder="MSP-OD-12500"
@@ -462,10 +470,14 @@ export default function Administracion() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                    <label
+                      htmlFor="especialista-sillon"
+                      className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                    >
                       Sillón / Cabina
                     </label>
                     <input
+                      id="especialista-sillon"
                       type="text"
                       placeholder="Sillón 3"
                       value={espSillon}
@@ -476,10 +488,14 @@ export default function Administracion() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                  <label
+                    htmlFor="especialista-especialidad"
+                    className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                  >
                     Especialidad *
                   </label>
                   <input
+                    id="especialista-especialidad"
                     type="text"
                     required
                     placeholder="Ortodoncia y Estética"
@@ -517,10 +533,14 @@ export default function Administracion() {
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                    <label
+                      htmlFor="especialista-hora-inicio"
+                      className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                    >
                       Hora de inicio
                     </label>
                     <input
+                      id="especialista-hora-inicio"
                       type="time"
                       value={espInicio}
                       onChange={(e) => setEspInicio(e.target.value)}
@@ -528,10 +548,14 @@ export default function Administracion() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                    <label
+                      htmlFor="especialista-hora-fin"
+                      className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                    >
                       Hora de fin
                     </label>
                     <input
+                      id="especialista-hora-fin"
                       type="time"
                       value={espFin}
                       onChange={(e) => setEspFin(e.target.value)}
@@ -584,10 +608,14 @@ export default function Administracion() {
                 </h2>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                  <label
+                    htmlFor="usuario-nombre"
+                    className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                  >
                     Nombre completo *
                   </label>
                   <input
+                    id="usuario-nombre"
                     type="text"
                     required
                     minLength={3}
@@ -599,10 +627,14 @@ export default function Administracion() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                  <label
+                    htmlFor="usuario-email"
+                    className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                  >
                     Correo electrónico *
                   </label>
                   <input
+                    id="usuario-email"
                     type="email"
                     required
                     placeholder="luis@sonrisaintegral.ec"
@@ -613,10 +645,14 @@ export default function Administracion() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                  <label
+                    htmlFor="usuario-password"
+                    className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                  >
                     Contraseña temporal *
                   </label>
                   <input
+                    id="usuario-password"
                     type="password"
                     required
                     minLength={8}
@@ -628,10 +664,14 @@ export default function Administracion() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                  <label
+                    htmlFor="usuario-rol"
+                    className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                  >
                     Rol base
                   </label>
                   <select
+                    id="usuario-rol"
                     value={usrRol}
                     onChange={(e) => setUsrRol(e.target.value as UserRole)}
                     className="mt-1 h-9 w-full rounded-lg border border-[var(--borde-control)] bg-[var(--color-inset)] px-3 text-sm"
@@ -761,10 +801,14 @@ export default function Administracion() {
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                    <label
+                      htmlFor="servicio-codigo"
+                      className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                    >
                       Código *
                     </label>
                     <input
+                      id="servicio-codigo"
                       type="text"
                       required
                       placeholder="PRO-003"
@@ -774,10 +818,14 @@ export default function Administracion() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                    <label
+                      htmlFor="servicio-tipo"
+                      className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                    >
                       Tipo *
                     </label>
                     <select
+                      id="servicio-tipo"
                       value={srvTipo}
                       onChange={(e) =>
                         setSrvTipo(e.target.value as 'VALORACION' | 'PROCEDIMIENTO')
@@ -791,10 +839,14 @@ export default function Administracion() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                  <label
+                    htmlFor="servicio-nombre"
+                    className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                  >
                     Nombre *
                   </label>
                   <input
+                    id="servicio-nombre"
                     type="text"
                     required
                     placeholder="Blanqueamiento Dental LED"
@@ -806,10 +858,14 @@ export default function Administracion() {
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                    <label
+                      htmlFor="servicio-duracion"
+                      className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                    >
                       Duración (min) *
                     </label>
                     <input
+                      id="servicio-duracion"
                       type="number"
                       min={10}
                       max={480}
@@ -820,10 +876,14 @@ export default function Administracion() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                    <label
+                      htmlFor="servicio-precio"
+                      className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                    >
                       Precio base ($) *
                     </label>
                     <input
+                      id="servicio-precio"
                       type="number"
                       min={0}
                       step="0.01"
@@ -836,10 +896,14 @@ export default function Administracion() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                  <label
+                    htmlFor="servicio-descripcion"
+                    className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                  >
                     Descripción
                   </label>
                   <textarea
+                    id="servicio-descripcion"
                     rows={2}
                     placeholder="Detalle breve para recepción..."
                     value={srvDescripcion}

@@ -673,9 +673,9 @@ export default function FlujoAgendar() {
             {/* Columna izquierda: Calendario mensual interactivo + accesos rápidos */}
             <div className="space-y-3 lg:col-span-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="block text-sm font-semibold text-[var(--color-tinta)]">
+                <h3 className="block text-sm font-semibold text-[var(--color-tinta)]">
                   Fecha en calendario
-                </label>
+                </h3>
                 <span className="font-mono text-xs text-clinica-700">
                   {formatearFechaCorta(fechaSeleccionada)}
                 </span>
@@ -740,9 +740,9 @@ export default function FlujoAgendar() {
             {/* Columna derecha: Especialista y horarios disponibles */}
             <div className="space-y-5 lg:col-span-6">
               <div>
-                <label className="block text-sm font-semibold text-[var(--color-tinta)]">
+                <h3 className="block text-sm font-semibold text-[var(--color-tinta)]">
                   Especialista
-                </label>
+                </h3>
                 <div className="mt-2 grid grid-cols-1 gap-2.5">
                   {especialistas.map((esp) => {
                     const seleccionado = especialistaSeleccionado?.id === esp.id;
@@ -779,9 +779,9 @@ export default function FlujoAgendar() {
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-[var(--color-tinta)]">
+                <h3 className="block text-sm font-semibold text-[var(--color-tinta)]">
                   Horarios disponibles
-                </label>
+                </h3>
                 {cargandoCitasDelDia && (
                   <p role="status" className="mt-2 text-sm text-[var(--color-tinta-terciaria)]">
                     Consultando la agenda...

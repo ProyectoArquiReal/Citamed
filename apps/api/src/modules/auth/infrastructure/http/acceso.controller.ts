@@ -1,15 +1,19 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  HttpCode,
+  HttpStatus,
+  Post,
+} from '@nestjs/common';
 import { IniciarSesionDto } from '../../application/dto/iniciar-sesion.dto';
 import { IniciarSesionUseCase } from '../../application/use-cases/iniciar-sesion.use-case';
-import { RegistrarUsuarioUseCase } from '../../application/use-cases/registrar-usuario.use-case';
 import { IniciarSesionHttpDto } from './iniciar-sesion-http.dto';
-import { RegistrarUsuarioHttpDto } from './registrar-usuario-http.dto';
 
 @Controller('auth')
 export class AccesoController {
   constructor(
     private readonly iniciarSesion: IniciarSesionUseCase,
-    private readonly registrarUsuario?: RegistrarUsuarioUseCase,
   ) {}
 
   @Post('login')
@@ -28,23 +32,9 @@ export class AccesoController {
     };
   }
 
-  /**
-   * Registro abierto de personal en la instancia de clínica única.
-   */
   @Post('register')
-  @HttpCode(HttpStatus.CREATED)
-  async registrarUsuarioClinica(@Body() dto: RegistrarUsuarioHttpDto) {
-    const resultado = await this.registrarUsuario!.execute({
-      nombreCompleto: dto.nombreCompleto,
-      correoElectronico: dto.email,
-      contrasena: dto.password,
-      rol: dto.rol,
-    });
-    return {
-      accessToken: resultado.accessToken,
-      tokenType: resultado.tokenType,
-      expiresIn: resultado.expiresIn,
-      user: resultado.usuario,
-    };
+  @HttpCode(HttpStatus.FORBIDDEN)
+  registrarUsuarioClinica() {
+    throw new ForbiddenException('El registro de usuarios está deshabilitado en esta versión.');
   }
 }

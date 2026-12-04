@@ -87,10 +87,14 @@ export default function FormProducto({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {!esEdicion && (
               <div>
-                <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                <label
+                  htmlFor="producto-sku"
+                  className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                >
                   SKU / Código *
                 </label>
                 <input
+                  id="producto-sku"
                   type="text"
                   required
                   minLength={2}
@@ -103,10 +107,14 @@ export default function FormProducto({
             )}
 
             <div className={esEdicion ? 'sm:col-span-2' : ''}>
-              <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+              <label
+                htmlFor="producto-categoria"
+                className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+              >
                 Categoría
               </label>
               <input
+                id="producto-categoria"
                 type="text"
                 placeholder="Ej. ENDODONCIA, BIOSEGURIDAD"
                 value={categoria}
@@ -116,10 +124,14 @@ export default function FormProducto({
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+              <label
+                htmlFor="producto-nombre"
+                className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+              >
                 Nombre del producto *
               </label>
               <input
+                id="producto-nombre"
                 type="text"
                 required
                 minLength={2}
@@ -131,10 +143,14 @@ export default function FormProducto({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+              <label
+                htmlFor="producto-unidad"
+                className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+              >
                 Unidad de medida *
               </label>
               <select
+                id="producto-unidad"
                 value={UNIDADES_COMUNES.includes(unidadMedida.toUpperCase()) ? unidadMedida.toUpperCase() : 'UNIDAD'}
                 onChange={(e) => setUnidadMedida(e.target.value)}
                 className="mt-1 h-9 w-full rounded-lg border border-[var(--borde-control)] bg-[var(--color-inset)] px-3 text-sm"
@@ -148,10 +164,14 @@ export default function FormProducto({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+              <label
+                htmlFor="producto-stock-minimo"
+                className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+              >
                 Stock mínimo de alerta *
               </label>
               <input
+                id="producto-stock-minimo"
                 type="number"
                 min={0}
                 step="0.001"
@@ -164,10 +184,14 @@ export default function FormProducto({
 
             {!esEdicion && (
               <div>
-                <label className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]">
+                <label
+                  htmlFor="producto-stock-fisico"
+                  className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+                >
                   Stock físico inicial *
                 </label>
                 <input
+                  id="producto-stock-fisico"
                   type="number"
                   min={0}
                   step="0.001"

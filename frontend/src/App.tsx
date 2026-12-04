@@ -28,7 +28,7 @@ export function App() {
               </>
             }
           />
-          <Route path="/registro" element={<LoginPage modoInicial="registro" />} />
+          <Route path="/registro" element={<Navigate to="/login" replace />} />
 
           {/* Rutas internas: exigen sesión y usan el layout global clínico */}
           <Route element={<RutaProtegida />}>
