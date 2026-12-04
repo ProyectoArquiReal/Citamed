@@ -12,8 +12,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../services/authService', () => ({
   getSession: () => mocks.session,
   logout: mocks.logout,
-  tienePermisoSesion: (_session: unknown, permission: string) =>
-    mocks.permissions.includes(permission),
+  tienePermisoSesion: (session: { role?: string } | null, permission: string) =>
+    session?.role === 'ADMIN' || session?.role === 'OWNER' || mocks.permissions.includes(permission),
 }));
 
 vi.mock('../constants/funciones', () => ({
@@ -96,9 +96,13 @@ describe('AppLayout', () => {
     expect(nav.queryByRole('link', { name: 'Recetas' })).not.toBeInTheDocument();
   });
 
-  it('muestra Inventario y Recetas para perfiles con permiso inventario:ver', () => {
-    mocks.session = { role: 'RECEPCION', email: 'recepcion@citamed.test' };
-    mocks.permissions = ['agenda:ver', 'inventario:ver'];
+  it.each([
+    ['RECEPCIONISTA', ['agenda:ver', 'inventario:ver']],
+    ['ADMIN_BODEGA', ['agenda:ver', 'inventario:ver', 'inventario:gestionar']],
+    ['ADMIN', []],
+  ])('muestra Inventario y Recetas a %s con acceso autorizado', (role, permissions) => {
+    mocks.session = { role, email: `${role.toLowerCase()}@citamed.test` };
+    mocks.permissions = permissions;
     renderLayout();
 
     const nav = within(screen.getByRole('navigation', { name: 'Navegación principal' }));

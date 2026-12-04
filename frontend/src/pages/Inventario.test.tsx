@@ -6,6 +6,7 @@ import type { Insumo } from '../types/inventario';
 
 const mocks = vi.hoisted(() => ({
   actualizable: true,
+  role: 'ADMIN_BODEGA',
   listarInsumos: vi.fn(),
   reponerInsumo: vi.fn(),
   crearInsumo: vi.fn(),
@@ -14,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../services/authService', () => ({
-  getSession: () => ({ token: 'token', role: 'ADMIN_BODEGA', email: 'bodega@citamed.test' }),
+  getSession: () => ({ token: 'token', role: mocks.role, email: 'bodega@citamed.test' }),
   tienePermisoSesion: (_session: unknown, permiso: string) =>
     permiso === 'inventario:gestionar' && mocks.actualizable,
 }));
@@ -54,6 +55,7 @@ afterEach(() => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.actualizable = true;
+  mocks.role = 'ADMIN_BODEGA';
   mocks.listarInsumos.mockResolvedValue([insumo]);
   mocks.reponerInsumo.mockImplementation(async () => ({
     ...insumo,
@@ -151,11 +153,14 @@ describe('Inventario', () => {
 
   it('restringe acciones en modo consulta', async () => {
     mocks.actualizable = false;
+    mocks.role = 'RECEPCIONISTA';
     render(<Inventario />);
 
     expect(await screen.findByText(/Modo consulta/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nuevo producto' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reponer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Editar Anestesia local/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Eliminar Anestesia local/ })).not.toBeInTheDocument();
   });
 
   it('muestra el error del backend si eliminar insumo falla por regla de negocio (409)', async () => {

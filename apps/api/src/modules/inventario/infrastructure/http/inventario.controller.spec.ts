@@ -57,6 +57,30 @@ describe('InventarioController', () => {
     );
   });
 
+  it('permite a recepción consultar insumos y recetas en modo lectura', async () => {
+    const { controller, casos } = crearControlador();
+    const recepcion: AuthUserPayload = {
+      ...bodega,
+      rol: 'RECEPCIONISTA',
+    };
+
+    await expect(controller.getInsumos(recepcion)).resolves.toEqual({
+      data: [{ id: 'insumo-1' }],
+    });
+    await expect(controller.getRecetas(recepcion)).resolves.toEqual({
+      data: [{ servicioId: 'servicio-1' }],
+    });
+    await expect(controller.getReceta(recepcion, 'servicio-1')).resolves.toEqual({
+      items: [{ insumoId: 'insumo-1' }],
+    });
+    expect(casos.listarInsumos.execute).toHaveBeenCalledWith('consultorio-1');
+    expect(casos.configurarReceta.listarRecetas).toHaveBeenCalledWith('consultorio-1');
+    expect(casos.obtenerReceta.execute).toHaveBeenCalledWith(
+      'consultorio-1',
+      'servicio-1',
+    );
+  });
+
   it('restringe la lectura de insumos y recetas a usuarios con permiso inventario:ver', async () => {
     const { controller, casos } = crearControlador();
     const sinPermiso: AuthUserPayload = {

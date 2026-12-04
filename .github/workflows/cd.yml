@@ -122,13 +122,14 @@ jobs:
                 psql -v ON_ERROR_STOP=1 -U "$PG_USER" -d "$PG_DB" -f /migrations/0003_inventario_movimientos.sql </dev/null
             fi
 
-            # 0004-0007 y seed.sql son idempotentes; se aplican también en volúmenes existentes.
+            # 0004-0008 y seed.sql son idempotentes; se aplican también en volúmenes existentes.
             # 0006 agrega permisos antes de que el seed o la API lean esa columna.
             for sql_file in \
               /migrations/0004_mfa_cuenta_demo_bodega.sql \
               /migrations/0005_persistencia_poliglota.sql \
               /migrations/0006_gestion_clinica_permisos.sql \
               /migrations/0007_horarios_permiso_recepcion.sql \
+              /migrations/0008_recepcion_inventario_lectura.sql \
               /seeds/seed.sql; do
               echo ">>> Aplicando $sql_file..."
               docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod exec -T postgres \

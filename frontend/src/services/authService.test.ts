@@ -39,6 +39,7 @@ describe('authService', () => {
     ['ADMIN_BODEGA', 'ADMIN_BODEGA'],
     ['ESPECIALISTA', 'ESPECIALISTA'],
     ['RECEPCION', 'RECEPCION'],
+    ['RECEPCIONISTA', 'RECEPCION'],
     ['ROL_HEREDADO', 'RECEPCION'],
   ])('normaliza el rol %s al autenticar', async (rolApi, rolEsperado) => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: respuesta(rolApi) } as never);

@@ -6,6 +6,7 @@ import type { Insumo, ResumenReceta } from '../types/inventario';
 
 const mocks = vi.hoisted(() => ({
   puedeEditar: true,
+  role: 'ADMIN_BODEGA',
   listarRecetas: vi.fn(),
   listarInsumos: vi.fn(),
   guardarReceta: vi.fn(),
@@ -13,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../services/authService', () => ({
-  getSession: () => ({ token: 'token', role: 'ADMIN_BODEGA', email: 'bodega@citamed.test' }),
+  getSession: () => ({ token: 'token', role: mocks.role, email: 'bodega@citamed.test' }),
   tienePermisoSesion: (_session: unknown, permiso: string) =>
     permiso === 'inventario:gestionar' && mocks.puedeEditar,
 }));
@@ -73,6 +74,7 @@ afterEach(() => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.puedeEditar = true;
+  mocks.role = 'ADMIN_BODEGA';
   mocks.listarRecetas.mockResolvedValue(recetas);
   mocks.listarInsumos.mockResolvedValue(insumos);
   mocks.guardarReceta.mockImplementation(async (_id, items) => items);
@@ -108,11 +110,15 @@ describe('Recetas', () => {
 
   it('muestra modo consulta sin botones de edición para perfiles de solo lectura', async () => {
     mocks.puedeEditar = false;
+    mocks.role = 'RECEPCIONISTA';
     render(<Recetas />);
 
     expect(await screen.findByText(/Modo consulta/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Guardar receta' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Eliminar receta' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Agregar insumo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Insumo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', { name: 'Cantidad requerida' })).not.toBeInTheDocument();
   });
 
   it('muestra error de carga y permite reintentar', async () => {

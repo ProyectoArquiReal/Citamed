@@ -26,6 +26,7 @@ function normalizarRol(rol: string): UserRole {
   if (rol === 'ADMIN') return 'ADMIN';
   if (rol === 'ADMIN_BODEGA') return 'ADMIN_BODEGA';
   if (rol === 'ESPECIALISTA') return 'ESPECIALISTA';
+  if (rol === 'RECEPCIONISTA' || rol === 'RECEPCION') return 'RECEPCION';
   return 'RECEPCION';
 }
 

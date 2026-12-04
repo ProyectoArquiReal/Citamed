@@ -37,14 +37,16 @@ export function App() {
               <Route path="/inicio" element={<Inicio />} />
               <Route path="/agenda" element={<Agenda />} />
               <Route path="/agendar" element={<Agendar />} />
-              <Route
-                path="/inventario"
-                element={INVENTARIO_HABILITADO ? <Inventario /> : <EnConstruccion />}
-              />
-              <Route
-                path="/recetas"
-                element={INVENTARIO_HABILITADO ? <Recetas /> : <EnConstruccion />}
-              />
+              <Route element={<RutaProtegida permisoRequerido="inventario:ver" />}>
+                <Route
+                  path="/inventario"
+                  element={INVENTARIO_HABILITADO ? <Inventario /> : <EnConstruccion />}
+                />
+                <Route
+                  path="/recetas"
+                  element={INVENTARIO_HABILITADO ? <Recetas /> : <EnConstruccion />}
+                />
+              </Route>
               <Route path="/administracion" element={<Administracion />} />
             </Route>
           </Route>

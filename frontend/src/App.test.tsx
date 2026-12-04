@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 
@@ -51,4 +51,22 @@ describe('App routes', () => {
     renderAt('/recetas');
     expect(screen.getByRole('heading', { name: 'Ingreso de personal' })).toBeInTheDocument();
   });
+
+  it.each(['/inventario', '/recetas'])(
+    'redirige desde %s a inicio si la sesión no tiene inventario:ver', async (path) => {
+      localStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({
+          token: 'token-valido',
+          role: 'RECEPCION',
+          email: 'recepcion@sonrisaintegral.ec',
+          permisos: ['agenda:ver'],
+        }),
+      );
+
+      renderAt(path);
+
+      await waitFor(() => expect(window.location.pathname).toBe('/inicio'));
+    },
+  );
 });

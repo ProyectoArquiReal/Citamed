@@ -70,7 +70,10 @@ const citaConfirmada: CitaResumen = {
   },
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   vi.mocked(listarServicios).mockResolvedValue(SERVICIOS_MOCK);
@@ -174,6 +177,8 @@ describe('FlujoAgendar', () => {
   });
 
   it('refleja citas activas por especialista en el calendario y precarga el mes siguiente', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 1, 12));
     const user = userEvent.setup();
     const citaCalendario: CitaResumen = {
       ...citaConfirmada,

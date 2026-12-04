@@ -59,3 +59,17 @@ describe('permisos de horarios de especialistas', () => {
     ).toEqual(['horarios:gestionar']);
   });
 });
+
+describe('permisos de inventario por rol', () => {
+  it('permite lectura a recepción y CRUD a administración y bodega', () => {
+    const permisosRecepcion = permisosPorDefectoParaRol('RECEPCIONISTA');
+    expect(permisosRecepcion).toContain('inventario:ver');
+    expect(permisosRecepcion).not.toContain('inventario:gestionar');
+
+    for (const rol of ['ADMIN', 'ADMIN_BODEGA']) {
+      const permisos = permisosPorDefectoParaRol(rol);
+      expect(permisos).toContain('inventario:ver');
+      expect(permisos).toContain('inventario:gestionar');
+    }
+  });
+});

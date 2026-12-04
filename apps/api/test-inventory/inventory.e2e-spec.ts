@@ -115,6 +115,14 @@ describe('inventario y recetas sobre PostgreSQL con RLS', () => {
     }>('/api/insumos', recepcionToken);
     expect(insumosResponse.status).toBe(200);
     expect(insumosResponse.body.data).toHaveLength(14);
+
+    const recetasResponse = await api<{ data: unknown[] }>(
+      '/api/recetas',
+      recepcionToken,
+    );
+    expect(recetasResponse.status).toBe(200);
+    expect(Array.isArray(recetasResponse.body.data)).toBe(true);
+
     const hipoclorito = insumosResponse.body.data.find(
       (item) => item.id === hipocloritoId,
     );
