@@ -86,7 +86,7 @@ npm ci
 npm run start:dev
 ```
 - **Migraciones (`database/migrations/`):** `0001_inits_schema.sql` (esquema + RLS + `EXCLUDE USING gist`), `0002_compatibilidad_citas_login.sql`, `0003_inventario_movimientos.sql` (reservas de insumos por cita + auditoría de movimientos), `0004_mfa_cuenta_demo_bodega.sql` (deshabilita MFA solo para la cuenta demo de Bodega) y `0005_persistencia_poliglota.sql` (clave del adjunto e índices FTS).
-- **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` (contraseña solo dev: `ClinicaDemo2026!`), ocho insumos odontológicos y recetas para `PRO-001` y `PRO-002`. La carga es idempotente y establece el contexto RLS del consultorio demo.
+- **Seed local (`database/seeds/seed.sql`):** incluye `recepcion@sonrisaintegral.ec` y `bodega@sonrisaintegral.ec` `), ocho insumos odontológicos y recetas para `PRO-001` y `PRO-002`. La carga es idempotente y establece el contexto RLS del consultorio demo.
 - **Endpoints v0.1.0:**
   - `GET /api/health` (`200` / `503` verificando PostgreSQL)
   - `POST /api/auth/login` (`{ accessToken, tokenType, expiresIn, user }`)
