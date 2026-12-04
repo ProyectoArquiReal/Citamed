@@ -19,6 +19,38 @@ describe('CitasController', () => {
     expect(estado.execute).toHaveBeenCalledWith('clinic', 'cita-1', expect.any(Object));
   });
 
+  it('consulta por rango y reenvía filtros al caso de uso', async () => {
+    const rango = { execute: vi.fn().mockResolvedValue(['citas-del-rango']) };
+    const controller = new CitasController(
+      { execute: vi.fn() } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      rango as never,
+    );
+
+    await expect(
+      controller.listar(
+        { consultorioId: 'clinic' } as never,
+        undefined,
+        '2026-12-01',
+        '2026-12-07',
+        'especialista-1',
+        'servicio-1',
+        'reservada',
+        ' Ana ',
+      ),
+    ).resolves.toEqual({ data: ['citas-del-rango'] });
+    expect(rango.execute).toHaveBeenCalledWith('clinic', {
+      desde: '2026-12-01',
+      hasta: '2026-12-07',
+      especialistaId: 'especialista-1',
+      servicioId: 'servicio-1',
+      estado: 'reservada',
+      busqueda: ' Ana ',
+    });
+  });
+
   it('sube PDF y descarga como StreamableFile con identidad de consultorio', async () => {
     const stream = {};
     const adjunto = {

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ConflictoAgendaError,
   crearCita,
   listarCitasPorFecha,
+  listarCitasPorRango,
   listarEspecialistas,
   listarServicios,
   USANDO_MOCKS,
@@ -20,10 +21,12 @@ import {
   formatearFechaCorta,
   obtenerFechasProximosDias,
 } from '../../utils/fechas';
+import { obtenerRangoMes } from '../../utils/periodos';
 import {
   evaluarDisponibilidadReceta,
   type EstadoDisponibilidadReceta,
 } from '../../utils/stock';
+import CalendarioMes from '../molecules/CalendarioMes';
 import TarjetaComprobanteCita from './TarjetaComprobanteCita';
 
 type PasoFlujo = 1 | 2 | 3;
@@ -55,6 +58,11 @@ const CLASES_STOCK: Record<EstadoStockServicio, string> = {
   NO_VERIFICADO: 'font-medium text-amber-700',
 };
 
+const ETIQUETAS_TIPO_SERVICIO: Record<Servicio['tipo'], string> = {
+  VALORACION: 'VALORACIÓN',
+  PROCEDIMIENTO: 'PROCEDIMIENTO',
+};
+
 const INTERVALO_FRANJA_MINUTOS = 30;
 const ESTADOS_QUE_BLOQUEAN_HORARIO = new Set([
   'PENDIENTE_CONFIRMACION',
@@ -73,6 +81,12 @@ function formatearHora(minutos: number): string {
   return `${String(horas).padStart(2, '0')}:${String(resto).padStart(2, '0')}`;
 }
 
+function obtenerDiaSemana(fecha: string): number | null {
+  const [anio, mes, dia] = fecha.split('-').map(Number);
+  if (![anio, mes, dia].every(Number.isFinite)) return null;
+  return new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay();
+}
+
 function obtenerFranjasCandidatas(
   especialista: Especialista,
   fecha: string,
@@ -81,10 +95,8 @@ function obtenerFranjasCandidatas(
   const horario = especialista.horarioLaboral;
   if (!horario) return [];
 
-  const [anio, mes, dia] = fecha.split('-').map(Number);
-  if (![anio, mes, dia].every(Number.isFinite)) return [];
-  const diaSemana = new Date(Date.UTC(anio, mes - 1, dia)).getUTCDay();
-  if (!horario.dias.includes(diaSemana)) return [];
+  const diaSemana = obtenerDiaSemana(fecha);
+  if (diaSemana === null || !horario.dias.includes(diaSemana)) return [];
 
   const inicio = minutosDesdeMedianoche(horario.inicio);
   const fin = minutosDesdeMedianoche(horario.fin);
@@ -153,6 +165,11 @@ export default function FlujoAgendar() {
   const [franjaSeleccionada, setFranjaSeleccionada] = useState<string>('');
   const [revisionConsulta, setRevisionConsulta] = useState(0);
   const [resultadoCitasDia, setResultadoCitasDia] = useState<ResultadoCitasDia | null>(null);
+  const [citasMesCalendario, setCitasMesCalendario] = useState<CitaResumen[]>([]);
+  const [mesCalendario, setMesCalendario] = useState(() => {
+    const [a, m] = (fechasDisponibles[0] ?? '2026-12-01').split('-').map(Number);
+    return { anio: a || new Date().getFullYear(), mes: m || new Date().getMonth() + 1 };
+  });
 
   // Datos del paciente (Paso 2).
   const [pacienteNombre, setPacienteNombre] = useState('');
@@ -261,6 +278,37 @@ export default function FlujoAgendar() {
       activo = false;
     };
   }, [pasoActual, fechaSeleccionada, revisionConsulta]);
+
+  // Carga las citas del mes visible para mostrar indicadores de ocupación en el calendario.
+  useEffect(() => {
+    if (pasoActual !== 3 || typeof listarCitasPorRango !== 'function') return;
+    let activo = true;
+    const { desde, hasta } = obtenerRangoMes(mesCalendario.anio, mesCalendario.mes);
+    listarCitasPorRango(desde, hasta)
+      .then((citas) => {
+        if (activo) setCitasMesCalendario(citas);
+      })
+      .catch(() => {
+        if (activo) setCitasMesCalendario([]);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [pasoActual, mesCalendario.anio, mesCalendario.mes, revisionConsulta]);
+
+  // Cuenta citas activas por fecha (filtradas por el especialista seleccionado si hay uno).
+  const citasPorFechaCalendario = useMemo(() => {
+    const conteo: Record<string, number> = {};
+    citasMesCalendario.forEach((cita) => {
+      if (!ESTADOS_QUE_BLOQUEAN_HORARIO.has(cita.estado)) return;
+      if (especialistaSeleccionado && cita.especialista.id !== especialistaSeleccionado.id) {
+        return;
+      }
+      const fechaDia = cita.fechaInicio.slice(0, 10);
+      conteo[fechaDia] = (conteo[fechaDia] ?? 0) + 1;
+    });
+    return conteo;
+  }, [citasMesCalendario, especialistaSeleccionado]);
 
   const resultadoCitasActual =
     resultadoCitasDia?.fecha === fechaSeleccionada &&
@@ -491,7 +539,7 @@ export default function FlujoAgendar() {
                           {srv.codigo}
                         </span>
                         <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                          {srv.tipo}
+                          {ETIQUETAS_TIPO_SERVICIO[srv.tipo]}
                         </span>
                       </div>
                       <h3 className="mt-1.5 font-semibold text-slate-900">{srv.nombre}</h3>
@@ -499,9 +547,10 @@ export default function FlujoAgendar() {
                     </div>
 
                     <div className="mt-4 space-y-2 border-t border-slate-100 pt-2.5 text-xs">
-                      <div className="flex items-center justify-between text-slate-700">
-                        <span>{srv.duracionMinutos} min</span>
-                        <span className="font-semibold">${Number(srv.precioBase).toFixed(2)}</span>
+                      <div className="flex items-center text-slate-700">
+                        <span className="font-semibold">
+                          ${Number(srv.precioBase).toFixed(2)} · {srv.duracionMinutos} min
+                        </span>
                       </div>
                       <div
                         data-slot="stock-indicator-v02"
@@ -620,151 +669,208 @@ export default function FlujoAgendar() {
             {servicioSeleccionado?.nombre}
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Fecha</label>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {fechasDisponibles.map((fecha) => {
-                const activa = fechaSeleccionada === fecha;
-                return (
-                  <button
-                    key={fecha}
-                    type="button"
-                    aria-pressed={activa}
-                    onClick={() => {
-                      if (fecha !== fechaSeleccionada) {
-                        setFechaSeleccionada(fecha);
-                        setFranjaSeleccionada('');
-                        setRevisionConsulta((revision) => revision + 1);
-                      }
-                    }}
-                    className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
-                      activa
-                        ? 'border-blue-600 bg-blue-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    {formatearFechaCorta(fecha)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Especialista</label>
-            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {especialistas.map((esp) => {
-                const seleccionado = especialistaSeleccionado?.id === esp.id;
-                return (
-                  <button
-                    key={esp.id}
-                    type="button"
-                    aria-pressed={seleccionado}
-                    onClick={() => {
-                      setEspecialistaSeleccionado(esp);
-                      setFranjaSeleccionada('');
-                    }}
-                    className={`rounded-lg border p-3 text-left transition ${
-                      seleccionado
-                        ? 'border-blue-600 bg-blue-50/60'
-                        : 'border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <p className="font-medium text-slate-900">{esp.nombreCompleto}</p>
-                    <p className="text-xs text-slate-600">{esp.especialidad}</p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700">
-              Horarios disponibles
-            </label>
-            {cargandoCitasDelDia && (
-              <p role="status" className="mt-2 text-sm text-slate-500">
-                Consultando la agenda...
-              </p>
-            )}
-            {errorDisponibilidad && (
-              <div role="alert" className="mt-2 flex flex-wrap items-center gap-3 text-sm text-red-700">
-                <span>{errorDisponibilidad}</span>
-                <button
-                  type="button"
-                  onClick={() => setRevisionConsulta((revision) => revision + 1)}
-                  className="font-semibold underline underline-offset-2"
-                >
-                  Reintentar consulta
-                </button>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Columna izquierda: Calendario mensual interactivo + accesos rápidos */}
+            <div className="space-y-3 lg:col-span-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="block text-sm font-semibold text-[var(--color-tinta)]">
+                  Fecha en calendario
+                </h3>
+                <span className="font-mono text-xs text-clinica-700">
+                  {formatearFechaCorta(fechaSeleccionada)}
+                </span>
               </div>
-            )}
-            {!especialistaSeleccionado && (
-              <p className="mt-2 text-sm text-slate-500">
-                Selecciona un especialista para consultar sus horarios.
-              </p>
-            )}
-            {especialistaSeleccionado &&
-              citasDelDiaCargadas &&
-              !errorDisponibilidad &&
-              franjasCandidatas.length === 0 && (
-                <p className="mt-2 text-sm text-slate-500">
-                  Este especialista no atiende en la fecha seleccionada o no tiene un horario configurado.
+
+              <CalendarioMes
+                fechaSeleccionada={fechaSeleccionada}
+                diasLaborales={especialistaSeleccionado?.horarioLaboral?.dias}
+                citasPorFecha={citasPorFechaCalendario}
+                onCambioMesVisible={(anio, mes) => setMesCalendario({ anio, mes })}
+                onSeleccionarFecha={(fecha) => {
+                  if (fecha !== fechaSeleccionada) {
+                    setFechaSeleccionada(fecha);
+                    setFranjaSeleccionada('');
+                    setRevisionConsulta((revision) => revision + 1);
+                  }
+                }}
+              />
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-[var(--color-tinta-terciaria)]">
+                  Próximos días rápidos
                 </p>
-              )}
-            {especialistaSeleccionado &&
-              citasDelDiaCargadas &&
-              !errorDisponibilidad &&
-              franjasCandidatas.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {franjasCandidatas.map((hora) => {
-                    const activa = franjaSeleccionada === hora;
-                    const ocupada = estaFranjaOcupada(
-                      hora,
-                      fechaSeleccionada,
-                      servicioSeleccionado?.duracionMinutos ?? 0,
-                      especialistaSeleccionado.id,
-                      citasDelDia,
-                    );
+                <div className="flex flex-wrap gap-1.5">
+                  {fechasDisponibles.map((fecha) => {
+                    const activa = fechaSeleccionada === fecha;
+                    const diaSemana = obtenerDiaSemana(fecha);
+                    const trabajaEseDia =
+                      !especialistaSeleccionado?.horarioLaboral ||
+                      (diaSemana !== null && especialistaSeleccionado.horarioLaboral.dias.includes(diaSemana));
                     return (
                       <button
-                        key={hora}
+                        key={fecha}
                         type="button"
+                        disabled={!trabajaEseDia}
                         aria-pressed={activa}
-                        aria-label={ocupada ? `${hora}, horario ocupado` : hora}
-                        disabled={ocupada || cargandoCitasDelDia}
+                        aria-label={`${formatearFechaCorta(fecha)}${trabajaEseDia ? '' : ', especialista no atiende'}`}
+                        title={trabajaEseDia ? undefined : 'El especialista seleccionado no atiende este día'}
                         onClick={() => {
-                          setFranjaSeleccionada(hora);
-                          setErrorMensaje(null);
+                          if (fecha !== fechaSeleccionada) {
+                            setFechaSeleccionada(fecha);
+                            setFranjaSeleccionada('');
+                            setRevisionConsulta((revision) => revision + 1);
+                          }
                         }}
-                        className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
-                          ocupada
-                            ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 line-through'
-                            : activa
-                              ? 'border-blue-600 bg-blue-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        className={`btn-tactil rounded-lg border px-2.5 py-1 text-xs font-medium tabular-nums ${
+                          activa && trabajaEseDia
+                            ? 'border-clinica-600 bg-clinica-600 text-white'
+                            : trabajaEseDia
+                              ? 'border-[var(--borde-control)] bg-[var(--color-superficie)] text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)]'
+                              : 'cursor-not-allowed border-transparent bg-[var(--color-inset)]/70 text-[var(--color-tinta-terciaria)] opacity-60'
                         }`}
-                        title={ocupada ? 'Horario ocupado para este especialista' : undefined}
                       >
-                        {hora}{ocupada ? ' · Ocupada' : ''}
+                        {formatearFechaCorta(fecha)}
                       </button>
                     );
                   })}
-                  {franjasCandidatas.every((hora) =>
-                    estaFranjaOcupada(
-                      hora,
-                      fechaSeleccionada,
-                      servicioSeleccionado?.duracionMinutos ?? 0,
-                      especialistaSeleccionado.id,
-                      citasDelDia,
-                    ),
-                  ) && (
-                    <p role="status" className="w-full text-sm text-slate-500">
-                      No quedan horarios disponibles para esta fecha y especialista.
+                </div>
+              </div>
+            </div>
+
+            {/* Columna derecha: Especialista y horarios disponibles */}
+            <div className="space-y-5 lg:col-span-6">
+              <div>
+                <h3 className="block text-sm font-semibold text-[var(--color-tinta)]">
+                  Especialista
+                </h3>
+                <div className="mt-2 grid grid-cols-1 gap-2.5">
+                  {especialistas.map((esp) => {
+                    const seleccionado = especialistaSeleccionado?.id === esp.id;
+                    return (
+                      <button
+                        key={esp.id}
+                        type="button"
+                        aria-pressed={seleccionado}
+                        onClick={() => {
+                          setEspecialistaSeleccionado(esp);
+                          setFranjaSeleccionada('');
+                        }}
+                        className={`btn-tactil rounded-xl border p-3 text-left ${
+                          seleccionado
+                            ? 'border-clinica-600 bg-clinica-50/70 ring-1 ring-clinica-500/30'
+                            : 'border-[var(--borde-sutil)] bg-[var(--color-superficie)] hover:border-[var(--borde-control)]'
+                        }`}
+                      >
+                        <p className="font-semibold text-[var(--color-tinta)]">
+                          {esp.nombreCompleto}
+                        </p>
+                        <p className="text-xs text-[var(--color-tinta-terciaria)]">
+                          {esp.especialidad}
+                        </p>
+                        {esp.horarioLaboral && (
+                          <p className="mt-1 font-mono text-[11px] text-clinica-700">
+                            {esp.horarioLaboral.inicio} – {esp.horarioLaboral.fin}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="block text-sm font-semibold text-[var(--color-tinta)]">
+                  Horarios disponibles
+                </h3>
+                {cargandoCitasDelDia && (
+                  <p role="status" className="mt-2 text-sm text-[var(--color-tinta-terciaria)]">
+                    Consultando la agenda...
+                  </p>
+                )}
+                {errorDisponibilidad && (
+                  <div
+                    role="alert"
+                    className="mt-2 flex flex-wrap items-center gap-3 text-sm text-rose-700"
+                  >
+                    <span>{errorDisponibilidad}</span>
+                    <button
+                      type="button"
+                      onClick={() => setRevisionConsulta((revision) => revision + 1)}
+                      className="font-semibold underline underline-offset-2"
+                    >
+                      Reintentar consulta
+                    </button>
+                  </div>
+                )}
+                {!especialistaSeleccionado && (
+                  <p className="mt-2 text-sm text-[var(--color-tinta-terciaria)]">
+                    Selecciona un especialista para consultar sus horarios.
+                  </p>
+                )}
+                {especialistaSeleccionado &&
+                  citasDelDiaCargadas &&
+                  !errorDisponibilidad &&
+                  franjasCandidatas.length === 0 && (
+                    <p className="mt-2 text-sm text-[var(--color-tinta-terciaria)]">
+                      Este especialista no atiende en la fecha seleccionada o no tiene un horario configurado.
                     </p>
                   )}
-                </div>
-              )}
+                {especialistaSeleccionado &&
+                  citasDelDiaCargadas &&
+                  !errorDisponibilidad &&
+                  franjasCandidatas.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {franjasCandidatas.map((hora) => {
+                        const activa = franjaSeleccionada === hora;
+                        const ocupada = estaFranjaOcupada(
+                          hora,
+                          fechaSeleccionada,
+                          servicioSeleccionado?.duracionMinutos ?? 0,
+                          especialistaSeleccionado.id,
+                          citasDelDia,
+                        );
+                        return (
+                          <button
+                            key={hora}
+                            type="button"
+                            aria-pressed={activa}
+                            aria-label={ocupada ? `${hora}, horario ocupado` : hora}
+                            disabled={ocupada || cargandoCitasDelDia}
+                            onClick={() => {
+                              setFranjaSeleccionada(hora);
+                              setErrorMensaje(null);
+                            }}
+                            className={`btn-tactil rounded-lg border px-3 py-1.5 font-mono text-sm font-medium tabular-nums ${
+                              ocupada
+                                ? 'cursor-not-allowed border-[var(--borde-sutil)] bg-[var(--color-inset)] text-[var(--color-tinta-tenue)] line-through'
+                                : activa
+                                  ? 'border-clinica-600 bg-clinica-600 text-white'
+                                  : 'border-[var(--borde-control)] bg-[var(--color-superficie)] text-[var(--color-tinta)] hover:border-clinica-500 hover:bg-clinica-50/40'
+                            }`}
+                            title={ocupada ? 'Horario ocupado para este especialista' : undefined}
+                          >
+                            {hora}
+                            {ocupada ? ' · Ocupado' : ''}
+                          </button>
+                        );
+                      })}
+                      {franjasCandidatas.every((hora) =>
+                        estaFranjaOcupada(
+                          hora,
+                          fechaSeleccionada,
+                          servicioSeleccionado?.duracionMinutos ?? 0,
+                          especialistaSeleccionado.id,
+                          citasDelDia,
+                        ),
+                      ) && (
+                        <p role="status" className="w-full text-sm text-[var(--color-tinta-terciaria)]">
+                          No quedan horarios disponibles para esta fecha y especialista.
+                        </p>
+                      )}
+                    </div>
+                  )}
+              </div>
+            </div>
           </div>
 
           <div className="flex items-center justify-between pt-2">

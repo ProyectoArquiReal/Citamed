@@ -7,14 +7,14 @@ import { expect, test, type Page } from '@playwright/test';
 async function entrarComo(page: Page, rol: 'Recepción' | 'Bodega') {
   await page.goto('/login');
   await page.evaluate(() => localStorage.clear());
-  await page.getByRole('button', { name: `Entrar como ${rol}` }).click();
+  await page.getByRole('button', { name: rol, exact: true }).click();
 }
 
 test.describe('Humo — navegación y acciones en UI', () => {
   test('Recepción entra a /agenda y ve el tablero del día', async ({ page }) => {
     await entrarComo(page, 'Recepción');
     await expect(page).toHaveURL(/\/agenda$/);
-    await expect(page.getByRole('heading', { name: 'Agenda del día' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Agenda de citas' })).toBeVisible();
     await expect(page.getByRole('row').filter({ hasText: 'Jorge Paredes' })).toBeVisible();
   });
 

@@ -10,6 +10,7 @@ import {
   FechaAgendaInvalidaError,
   TransicionEstadoInvalidaError,
 } from './domain/errors/cita.errors';
+import { FechaAgenda } from './domain/value-objects/fecha-agenda';
 import { PostgresCitaRepository } from './infrastructure/postgres/postgres-cita.repository';
 
 type RespuestaConsulta = { rows: Record<string, unknown>[]; rowCount: number | null };
@@ -40,6 +41,8 @@ function crearCasosDeUso(
     listar: new ListarCitasPorFechaUseCase(repository),
     reservar: new ReservarCitaUseCase(repository),
     cambiarEstado: new CambiarEstadoCitaUseCase(repository),
+    repository,
+    db,
     stock,
     query,
   };
@@ -103,6 +106,12 @@ function respuestasCrearCita(tipo = 'PROCEDIMIENTO', duracionMinutos = 45) {
 describe('Casos de uso de Citas (DDD + Inventario)', () => {
   it('valida fechas y lista citas dentro del contexto del consultorio', async () => {
     const casos = crearCasosDeUso([consulta({ id: 'cita-1' })]);
+    await expect(casos.listar.execute('consultorio-1')).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'INVALID_DATE_FORMAT',
+      message:
+        'El parámetro fecha (?fecha=YYYY-MM-DD) es obligatorio y debe contener una fecha válida.',
+    });
     await expect(
       casos.listar.execute('consultorio-1', '2026-13-40'),
     ).rejects.toBeInstanceOf(FechaAgendaInvalidaError);
@@ -111,6 +120,47 @@ describe('Casos de uso de Citas (DDD + Inventario)', () => {
     await expect(
       correcto.listar.execute('consultorio-1', '2026-12-01'),
     ).resolves.toEqual([{ id: 'cita-1' }]);
+  });
+
+  it('construye la consulta inclusiva del rango con filtros opcionales', async () => {
+    const casos = crearCasosDeUso([consulta({ id: 'cita-1' })]);
+    const filtros = {
+      desde: FechaAgenda.from('2026-12-01'),
+      hasta: FechaAgenda.from('2026-12-07'),
+      especialistaId: 'especialista-1',
+      servicioId: 'servicio-1',
+      estado: 'RESERVADA' as const,
+      busqueda: 'Ana',
+    };
+
+    await expect(
+      casos.repository.listarPorRango('consultorio-1', filtros),
+    ).resolves.toEqual([{ id: 'cita-1' }]);
+    const [sql, parametros] = casos.query.mock.calls[0];
+    expect(casos.db.withTenantTx).toHaveBeenCalledWith(
+      'consultorio-1',
+      expect.any(Function),
+    );
+    expect(sql).toContain("($2::date + INTERVAL '1 day')");
+    expect(sql).toContain('c.especialista_id = $3');
+    expect(sql).toContain('c.servicio_id = $4');
+    expect(sql).toContain('c.estado = $5::estado_cita');
+    expect(sql).toContain('c.paciente_nombre ILIKE $6');
+    expect(parametros).toEqual([
+      '2026-12-01',
+      '2026-12-07',
+      'especialista-1',
+      'servicio-1',
+      'RESERVADA',
+      '%Ana%',
+    ]);
+
+    const sinFiltros = crearCasosDeUso([consulta({ id: 'cita-2' })]);
+    await sinFiltros.repository.listarPorRango('consultorio-1', {
+      desde: FechaAgenda.from('2026-12-01'),
+      hasta: FechaAgenda.from('2026-12-01'),
+    });
+    expect(sinFiltros.query.mock.calls[0][1]).toEqual(['2026-12-01', '2026-12-01']);
   });
 
   it('reserva stock en la misma transacción al crear una cita PROCEDIMIENTO', async () => {

@@ -1,114 +1,204 @@
-import { useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { CalendarDays, CalendarPlus, LogOut, Menu, Package, Stethoscope, X } from "lucide-react";
-import { getSession, logout } from "../services/authService";
-import { INVENTARIO_HABILITADO } from "../constants/funciones";
+import { useState } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import {
+  CalendarDays,
+  CalendarPlus,
+  ClipboardList,
+  Home,
+  LogOut,
+  Menu,
+  Package,
+  SlidersHorizontal,
+  Stethoscope,
+  X,
+} from 'lucide-react';
+import { getSession, logout, tienePermisoSesion } from '../services/authService';
+import { INVENTARIO_HABILITADO } from '../constants/funciones';
+import PiePagina from '../components/atoms/PiePagina';
+import type { PermisoSistema } from '../types/auth';
 
-// Layout global (T3.1 - ACM-10): barra de navegación + contenido + pie de página.
-// El /login NO usa este layout.
-
-const enlaces = [
-  { to: "/agendar", texto: "Agendar", Icono: CalendarPlus },
-  { to: "/agenda", texto: "Agenda", Icono: CalendarDays },
-  // v0.2.0 (ACM-24): se activa cuando exista el backend de inventario (ACM-19).
-  ...(INVENTARIO_HABILITADO ? [{ to: "/inventario", texto: "Inventario", Icono: Package }] : []),
-];
-
-function claseEnlace({ isActive }: { isActive: boolean }) {
-  return `flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
-    isActive ? "bg-clinica-100 text-clinica-700" : "text-slate-600 hover:bg-slate-100"
-  }`;
+interface ItemNavegacion {
+  to: string;
+  texto: string;
+  Icono: typeof Home;
+  permisoRequerido?: PermisoSistema;
 }
 
-// Los enlaces del menú (se usan en escritorio y en celular)
-function Enlaces({ alHacerClic }: { alHacerClic?: () => void }) {
-  return (
-    <>
-      {enlaces.map(({ to, texto, Icono }) => (
-        <NavLink key={to} to={to} className={claseEnlace} onClick={alHacerClic}>
-          <Icono className="h-4 w-4" />
-          {texto}
-        </NavLink>
-      ))}
-      {!INVENTARIO_HABILITADO && (
-        <span title="Disponible en v0.2.0" className="flex cursor-not-allowed items-center gap-2 px-3 py-2 text-sm text-slate-400">
-          <Package className="h-4 w-4" />
-          Inventario
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">En construcción</span>
-        </span>
-      )}
-    </>
-  );
-}
+const ETIQUETA_ROL: Record<string, string> = {
+  OWNER: 'Propietario',
+  ADMIN: 'Administrador',
+  RECEPCION: 'Recepción',
+  ADMIN_BODEGA: 'Admin Bodega',
+  ESPECIALISTA: 'Especialista',
+};
 
+/**
+ * Layout global de Citamed Studio:
+ * riel lateral clínico sobre el mismo lienzo cálido (sin fragmentar el espacio),
+ * cajón móvil responsivo y pie de versión centralizado.
+ */
 export default function AppLayout() {
   const [menuAbierto, setMenuAbierto] = useState(false);
   const navigate = useNavigate();
   const sesion = getSession();
 
-  const cerrarSesion = () => {
-    logout();
-    navigate("/login");
-  };
+  const puedeAdministrar =
+    tienePermisoSesion(sesion, 'horarios:gestionar') ||
+    tienePermisoSesion(sesion, 'especialistas:gestionar') ||
+    tienePermisoSesion(sesion, 'usuarios:gestionar') ||
+    tienePermisoSesion(sesion, 'servicios:gestionar');
+  const soloPuedeGestionarHorarios =
+    tienePermisoSesion(sesion, 'horarios:gestionar') &&
+    !tienePermisoSesion(sesion, 'especialistas:gestionar') &&
+    !tienePermisoSesion(sesion, 'usuarios:gestionar') &&
+    !tienePermisoSesion(sesion, 'servicios:gestionar');
 
-  const Usuario = (
-    <div className="flex items-center gap-3 text-sm">
-      {sesion && <span className="text-slate-500">{sesion.nombre ?? sesion.email}</span>}
-      <button
-        onClick={cerrarSesion}
-        className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100"
-      >
-        <LogOut className="h-4 w-4" />
-        Salir
-      </button>
-    </div>
+  const todosLosEnlaces: ItemNavegacion[] = [
+    { to: '/inicio', texto: 'Inicio', Icono: Home },
+    { to: '/agendar', texto: 'Agendar cita', Icono: CalendarPlus, permisoRequerido: 'citas:agendar' },
+    { to: '/agenda', texto: 'Agenda', Icono: CalendarDays, permisoRequerido: 'agenda:ver' },
+    ...(INVENTARIO_HABILITADO
+      ? [
+          { to: '/inventario', texto: 'Inventario', Icono: Package, permisoRequerido: 'inventario:ver' as PermisoSistema },
+          { to: '/recetas', texto: 'Recetas', Icono: ClipboardList, permisoRequerido: 'inventario:ver' as PermisoSistema },
+        ]
+      : []),
+    ...(puedeAdministrar
+      ? [
+          {
+            to: '/administracion',
+            texto: soloPuedeGestionarHorarios ? 'Horarios' : 'Administración',
+            Icono: SlidersHorizontal,
+          },
+        ]
+      : []),
+  ];
+  const enlaces = todosLosEnlaces.filter(
+    (item) => !item.permisoRequerido || tienePermisoSesion(sesion, item.permisoRequerido),
   );
 
+  const cerrarSesion = () => {
+    logout();
+    navigate('/login');
+  };
+
+  function claseEnlace({ isActive }: { isActive: boolean }) {
+    return `btn-tactil flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
+      isActive
+        ? 'bg-clinica-100/80 text-clinica-700 font-semibold'
+        : 'text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)] hover:text-[var(--color-tinta)]'
+    }`;
+  }
+
   return (
-    <div className="flex min-h-screen flex-col">
-      {/* ARRIBA: barra de navegación */}
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-          <NavLink to="/inicio" className="flex items-center gap-2 font-semibold text-clinica-700">
-            <Stethoscope className="h-6 w-6" />
-            Clínica Sonrisa
-          </NavLink>
-
-          {/* Menú de escritorio */}
-          <nav className="hidden flex-1 items-center gap-1 md:flex">
-            <Enlaces />
-          </nav>
-          <div className="hidden md:block">{Usuario}</div>
-
-          {/* Botón hamburguesa (solo en celular) */}
-          <button
-            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
-            onClick={() => setMenuAbierto(!menuAbierto)}
-            aria-label="Abrir menú"
-          >
-            {menuAbierto ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-          </button>
-        </div>
-
-        {/* Menú desplegable en celular */}
-        {menuAbierto && (
-          <nav className="flex flex-col gap-1 border-t border-slate-200 px-4 py-3 md:hidden">
-            <Enlaces alHacerClic={() => setMenuAbierto(false)} />
-            <div className="mt-2 border-t border-slate-100 pt-2">{Usuario}</div>
-          </nav>
-        )}
+    <div className="flex min-h-screen flex-col lg:flex-row">
+      {/* Barra superior solo en móvil/tablet */}
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[var(--borde-sutil)] bg-[var(--color-lienzo)]/95 px-4 backdrop-blur-xs lg:hidden">
+        <NavLink to="/inicio" className="flex items-center gap-2 font-semibold text-clinica-700">
+          <Stethoscope className="h-5 w-5" />
+          <span>Citamed Studio</span>
+        </NavLink>
+        <button
+          type="button"
+          className="btn-tactil rounded-lg p-2 text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)]"
+          onClick={() => setMenuAbierto((v) => !v)}
+          aria-label="Abrir menú"
+        >
+          {menuAbierto ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
       </header>
 
-      {/* CENTRO: <Outlet /> es el hueco donde React Router pinta la ruta hija activa
-          (/inicio, /agenda, /agendar...). Así la barra y el pie se escriben una sola vez. */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
-        <Outlet />
-      </main>
+      {/* Menú móvil desplegable */}
+      {menuAbierto && (
+        <div className="border-b border-[var(--borde-sutil)] bg-[var(--color-superficie)] px-4 py-3 lg:hidden">
+          <nav className="flex flex-col gap-1">
+            {enlaces.map(({ to, texto, Icono }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={claseEnlace}
+                onClick={() => setMenuAbierto(false)}
+              >
+                <Icono className="h-4 w-4" />
+                {texto}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="mt-3 flex items-center justify-between border-t border-[var(--borde-sutil)] pt-3 text-xs">
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-[var(--color-tinta)]">
+                {sesion?.nombre ?? sesion?.email}
+              </p>
+              <p className="text-[var(--color-tinta-terciaria)]">
+                {ETIQUETA_ROL[sesion?.role ?? ''] ?? sesion?.role}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={cerrarSesion}
+              className="btn-tactil inline-flex items-center gap-1.5 rounded-lg border border-[var(--borde-control)] px-2.5 py-1.5 font-medium text-[var(--color-tinta-secundaria)]"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Salir
+            </button>
+          </div>
+        </div>
+      )}
 
-      {/* ABAJO: pie de página */}
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-        Agendamiento de Citas Médicas · v0.1.0
-      </footer>
+      {/* Riel lateral izquierdo en escritorio (mismo fondo que el lienzo + borde sutil) */}
+      <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[var(--borde-sutil)] lg:bg-[var(--color-lienzo)] lg:px-3 lg:py-5">
+        <div className="space-y-6">
+          <NavLink to="/inicio" className="flex items-center gap-2.5 px-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-clinica-600 text-white">
+              <Stethoscope className="h-4 w-4" />
+            </span>
+            <div className="leading-tight">
+              <p className="text-sm font-bold text-[var(--color-tinta)]">Clínica Sonrisa</p>
+              <p className="text-[11px] font-medium text-[var(--color-tinta-terciaria)]">
+                Citamed Studio
+              </p>
+            </div>
+          </NavLink>
+
+          <nav aria-label="Navegación principal" className="flex flex-col gap-1">
+            {enlaces.map(({ to, texto, Icono }) => (
+              <NavLink key={to} to={to} className={claseEnlace}>
+                <Icono className="h-4 w-4 shrink-0" />
+                {texto}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+
+        <div className="space-y-3 border-t border-[var(--borde-sutil)] pt-4">
+          {sesion && (
+            <div className="px-2.5">
+              <p className="truncate text-xs font-semibold text-[var(--color-tinta)]">
+                {sesion.nombre ?? sesion.email}
+              </p>
+              <p className="truncate text-[11px] text-[var(--color-tinta-terciaria)]">
+                {ETIQUETA_ROL[sesion.role] ?? sesion.role}
+              </p>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={cerrarSesion}
+            className="btn-tactil flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)] hover:text-rose-700"
+          >
+            <LogOut className="h-4 w-4" />
+            Cerrar sesión
+          </button>
+        </div>
+      </aside>
+
+      {/* Área de trabajo principal */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <Outlet />
+        </main>
+        <PiePagina />
+      </div>
     </div>
   );
 }
