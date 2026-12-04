@@ -5,6 +5,7 @@ import Inicio from './pages/Inicio';
 import Agenda from './pages/Agenda';
 import Agendar from './pages/Agendar';
 import Inventario from './pages/Inventario';
+import Recetas from './pages/Recetas';
 import Administracion from './pages/Administracion';
 import EnConstruccion from './pages/EnConstruccion';
 import NoEncontrada from './pages/NoEncontrada';
@@ -39,6 +40,10 @@ export function App() {
               <Route
                 path="/inventario"
                 element={INVENTARIO_HABILITADO ? <Inventario /> : <EnConstruccion />}
+              />
+              <Route
+                path="/recetas"
+                element={INVENTARIO_HABILITADO ? <Recetas /> : <EnConstruccion />}
               />
               <Route path="/administracion" element={<Administracion />} />
             </Route>

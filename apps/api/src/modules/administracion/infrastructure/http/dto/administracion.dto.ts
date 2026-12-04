@@ -84,6 +84,12 @@ export class ActualizarUsuarioAdminDto {
   @IsOptional()
   @IsBoolean()
   activo?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  password?: string;
 }
 
 export class CrearEspecialistaDto {
@@ -144,6 +150,12 @@ export class ActualizarEspecialistaDto {
   @IsOptional()
   @IsBoolean()
   activo?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  password?: string;
 }
 
 export class ActualizarHorarioEspecialistaDto {
@@ -221,4 +233,10 @@ export class ActualizarServicioDto {
   @IsOptional()
   @IsBoolean()
   activo?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  password?: string;
 }

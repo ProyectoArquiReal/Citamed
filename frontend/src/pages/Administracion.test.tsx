@@ -179,6 +179,59 @@ describe('Administracion para recepción', () => {
     expect(await screen.findByText('Usuario Andrea Cedeño creado.')).toBeInTheDocument();
   });
 
+  it('edita usuario existente enviando nueva contraseña solo si no está vacía', async () => {
+    const usuario = {
+      id: 'usuario-1',
+      email: 'valeria@example.test',
+      nombreCompleto: 'Valeria Cevallos',
+      rol: 'RECEPCION',
+      permisos: ['agenda:ver'],
+      activo: true,
+      ultimoAcceso: null,
+      createdAt: '2026-12-01',
+    };
+    mocks.getSession.mockReturnValue({
+      token: 'token-admin',
+      role: 'ADMIN',
+      email: 'admin@example.test',
+      permisos: ['usuarios:gestionar'],
+    });
+    mocks.listarUsuariosAdmin.mockResolvedValue([usuario]);
+    mocks.actualizarUsuarioAdmin.mockImplementation(async (_id, payload) => ({
+      ...usuario,
+      nombreCompleto: payload.nombreCompleto ?? usuario.nombreCompleto,
+    }));
+    render(<Administracion />);
+
+    await screen.findByText('Valeria Cevallos');
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Valeria Cevallos' }));
+    const inputNombre = screen.getByDisplayValue('Valeria Cevallos');
+    const inputPassword = screen.getByLabelText('Nueva contraseña (opcional, mín. 8 caracteres)');
+
+    fireEvent.change(inputNombre, { target: { value: 'Valeria Cevallos M.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await waitFor(() =>
+      expect(mocks.actualizarUsuarioAdmin).toHaveBeenCalledWith('usuario-1', {
+        nombreCompleto: 'Valeria Cevallos M.',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar Valeria Cevallos M.' }));
+    fireEvent.change(screen.getByLabelText('Nueva contraseña (opcional, mín. 8 caracteres)'), {
+      target: { value: 'nuevaClave123' },
+    });
+    expect(inputPassword).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    await waitFor(() =>
+      expect(mocks.actualizarUsuarioAdmin).toHaveBeenCalledWith('usuario-1', {
+        nombreCompleto: 'Valeria Cevallos M.',
+        password: 'nuevaClave123',
+      }),
+    );
+  });
+
   it('crea procedimientos y reactiva servicios clínicos desactivados', async () => {
     const user = {
       id: 'servicio-nuevo', codigo: 'PRO-003', nombre: 'Profilaxis nueva', descripcion: 'Limpieza',

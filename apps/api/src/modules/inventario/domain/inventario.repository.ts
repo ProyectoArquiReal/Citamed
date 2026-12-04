@@ -3,6 +3,7 @@ import {
   DatosCrearInsumo,
   Insumo,
   RecetaItem,
+  ResumenReceta,
 } from './insumo';
 
 // Contrato de persistencia del contexto Inventario. Tx es un puerto genérico:
@@ -23,11 +24,16 @@ export interface RepositorioInventario<Tx = unknown> {
     motivo: string,
   ): Promise<Insumo>;
   obtenerReceta(consultorioId: string, servicioId: string): Promise<RecetaItem[]>;
+  listarRecetas?(consultorioId: string): Promise<ResumenReceta[]>;
   configurarReceta(
     consultorioId: string,
     servicioId: string,
     items: RecetaItem[],
   ): Promise<RecetaItem[]>;
+  eliminarReceta?(
+    consultorioId: string,
+    servicioId: string,
+  ): Promise<{ servicioId: string }>;
 
   reservarStockCita(
     transaccion: Tx,

@@ -53,6 +53,7 @@ export interface ActualizarUsuarioAdminInput {
   rol?: RolUsuarioValor;
   permisos?: PermisoSistema[];
   activo?: boolean;
+  passwordHash?: string;
 }
 
 export interface CrearEspecialistaInput {

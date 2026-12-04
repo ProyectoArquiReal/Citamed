@@ -134,6 +134,7 @@ export class AdministracionService {
       rol?: RolUsuarioValor;
       permisos?: string[];
       activo?: boolean;
+      password?: string;
     },
   ): Promise<UsuarioAdministrable> {
     if (usuarioActualId === usuarioId && datos.activo === false) {
@@ -148,6 +149,11 @@ export class AdministracionService {
         ? normalizarPermisos(datos.permisos, datos.rol ?? 'RECEPCION')
         : undefined;
 
+    const passwordLimpia = datos.password?.trim();
+    const passwordHash = passwordLimpia
+      ? await argon2.hash(passwordLimpia, { type: argon2.argon2id })
+      : undefined;
+
     return this.repository.actualizarUsuario(consultorioId, usuarioId, {
       ...(datos.nombreCompleto !== undefined
         ? { nombreCompleto: datos.nombreCompleto.trim() }
@@ -155,6 +161,7 @@ export class AdministracionService {
       ...(datos.rol !== undefined ? { rol: datos.rol } : {}),
       ...(permisosNormalizados !== undefined ? { permisos: permisosNormalizados } : {}),
       ...(datos.activo !== undefined ? { activo: datos.activo } : {}),
+      ...(passwordHash !== undefined ? { passwordHash } : {}),
     });
   }
 

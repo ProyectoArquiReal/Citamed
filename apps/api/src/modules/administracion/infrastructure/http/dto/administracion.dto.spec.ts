@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ActualizarEspecialistaDto,
   ActualizarHorarioEspecialistaDto,
+  ActualizarUsuarioAdminDto,
   CrearEspecialistaDto,
   HorarioLaboralDto,
 } from './administracion.dto';
@@ -77,5 +78,23 @@ describe('ActualizarHorarioEspecialistaDto', () => {
 
     expect(crear.horarioLaboral).toBeInstanceOf(HorarioLaboralDto);
     expect(actualizar.horarioLaboral).toBeInstanceOf(HorarioLaboralDto);
+  });
+
+  it('valida la contraseña opcional al editar usuarios', async () => {
+    const sinPassword = plainToInstance(ActualizarUsuarioAdminDto, {
+      nombreCompleto: 'Ana Torres',
+    });
+    await expect(validate(sinPassword)).resolves.toHaveLength(0);
+
+    const passwordValida = plainToInstance(ActualizarUsuarioAdminDto, {
+      password: 'ClaveValida123',
+    });
+    await expect(validate(passwordValida)).resolves.toHaveLength(0);
+
+    const passwordCorta = plainToInstance(ActualizarUsuarioAdminDto, {
+      password: '123',
+    });
+    const errores = await validate(passwordCorta);
+    expect(errores.some((e) => e.property === 'password')).toBe(true);
   });
 });

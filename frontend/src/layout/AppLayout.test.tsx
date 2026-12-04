@@ -16,6 +16,10 @@ vi.mock('../services/authService', () => ({
     mocks.permissions.includes(permission),
 }));
 
+vi.mock('../constants/funciones', () => ({
+  INVENTARIO_HABILITADO: true,
+}));
+
 function CurrentPath() {
   const location = useLocation();
   return <output aria-label="Ruta actual">{location.pathname}</output>;
@@ -64,13 +68,15 @@ describe('AppLayout', () => {
     expect(nav.getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page');
     expect(nav.getByRole('link', { name: 'Agendar cita' })).toHaveAttribute('href', '/agendar');
     expect(nav.getByRole('link', { name: 'Agenda' })).toHaveAttribute('href', '/agenda');
+    expect(nav.getByRole('link', { name: 'Inventario' })).toHaveAttribute('href', '/inventario');
+    expect(nav.getByRole('link', { name: 'Recetas' })).toHaveAttribute('href', '/recetas');
     expect(nav.getByRole('link', { name: 'Administración' })).toHaveAttribute(
       'href',
       '/administracion',
     );
     expect(screen.getByText('Ana administradora')).toBeInTheDocument();
     expect(screen.getByText('Propietario')).toBeInTheDocument();
-    expect(screen.getAllByText(/v1\.0\.0-studio/)).toHaveLength(2);
+    expect(screen.getByText('By Citamed (release 0.3.0)')).toBeInTheDocument();
     expect(screen.getByText('Contenido de inicio')).toBeInTheDocument();
   });
 
@@ -86,6 +92,18 @@ describe('AppLayout', () => {
     );
     expect(nav.queryByRole('link', { name: 'Administración' })).not.toBeInTheDocument();
     expect(nav.queryByRole('link', { name: 'Agendar cita' })).not.toBeInTheDocument();
+    expect(nav.queryByRole('link', { name: 'Inventario' })).not.toBeInTheDocument();
+    expect(nav.queryByRole('link', { name: 'Recetas' })).not.toBeInTheDocument();
+  });
+
+  it('muestra Inventario y Recetas para perfiles con permiso inventario:ver', () => {
+    mocks.session = { role: 'RECEPCION', email: 'recepcion@citamed.test' };
+    mocks.permissions = ['agenda:ver', 'inventario:ver'];
+    renderLayout();
+
+    const nav = within(screen.getByRole('navigation', { name: 'Navegación principal' }));
+    expect(nav.getByRole('link', { name: 'Inventario' })).toHaveAttribute('href', '/inventario');
+    expect(nav.getByRole('link', { name: 'Recetas' })).toHaveAttribute('href', '/recetas');
   });
 
   it('abre el menú móvil, cierra al navegar y cierra la sesión', () => {

@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   BriefcaseMedical,
+  Pencil,
   Plus,
   Shield,
   Stethoscope,
   Users,
 } from 'lucide-react';
 import type {
+  ActualizarUsuarioAdminPayload,
   DefinicionPermiso,
   EspecialistaAdministrable,
   ServicioAdministrable,
@@ -282,6 +284,25 @@ export default function Administracion() {
       });
     } catch (err) {
       setAviso({ tipo: 'error', texto: mensajeDeError(err) });
+    }
+  }
+
+  async function editarUsuario(
+    usuario: UsuarioAdministrable,
+    payload: ActualizarUsuarioAdminPayload,
+  ) {
+    try {
+      const actualizado = await actualizarUsuarioAdmin(usuario.id, payload);
+      setUsuarios((prev) =>
+        prev.map((item) => (item.id === actualizado.id ? actualizado : item)),
+      );
+      setAviso({
+        tipo: 'ok',
+        texto: `Datos de ${actualizado.nombreCompleto} actualizados.`,
+      });
+    } catch (err) {
+      setAviso({ tipo: 'error', texto: mensajeDeError(err) });
+      throw err;
     }
   }
 
@@ -695,97 +716,15 @@ export default function Administracion() {
 
               <div className="space-y-4 lg:col-span-8">
                 {usuarios.map((u) => (
-                  <div
+                  <TarjetaUsuarioAdmin
                     key={u.id}
-                    className={`rounded-xl border border-[var(--borde-sutil)] bg-[var(--color-superficie)] p-5 ${
-                      !u.activo ? 'opacity-60' : ''
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--borde-sutil)] pb-3">
-                      <div>
-                        <p className="font-semibold text-[var(--color-tinta)]">
-                          {u.nombreCompleto}
-                        </p>
-                        <p className="font-mono text-xs text-[var(--color-tinta-terciaria)]">
-                          {u.email}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <select
-                          aria-label={`Rol de ${u.nombreCompleto}`}
-                          value={u.rol}
-                          onChange={(e) => cambiarRolUsuario(u, e.target.value as UserRole)}
-                          className="h-8 rounded-lg border border-[var(--borde-control)] bg-[var(--color-inset)] px-2.5 text-xs font-medium"
-                        >
-                          {ROLES_OPCIONES.map((r) => (
-                            <option key={r.valor} value={r.valor}>
-                              {r.etiqueta}
-                            </option>
-                          ))}
-                        </select>
-
-                        <button
-                          type="button"
-                          onClick={() => alternarActivoUsuario(u)}
-                          className={`btn-tactil h-8 rounded-lg border px-2.5 text-xs font-semibold ${
-                            u.activo
-                              ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
-                              : 'border-clinica-500 text-clinica-700 hover:bg-clinica-50'
-                          }`}
-                        >
-                          {u.activo ? 'Desactivar' : 'Reactivar'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Matriz granular de permisos (añadir / quitar permisos) */}
-                    <div className="mt-3">
-                      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--color-tinta-terciaria)]">
-                        <Shield className="h-3.5 w-3.5 text-clinica-600" />
-                        Permisos asignados (clic para activar o revocar)
-                      </p>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {catalogoPermisos.map((perm) => {
-                          const activo =
-                            u.rol === 'OWNER' ||
-                            u.rol === 'ADMIN' ||
-                            u.permisos.includes(perm.clave);
-                          const bloqueadoPorRol = u.rol === 'OWNER' || u.rol === 'ADMIN';
-                          const idControlPermiso = `permiso-${u.id}-${perm.clave}`;
-                          return (
-                            <label
-                              key={perm.clave}
-                              htmlFor={idControlPermiso}
-                              aria-label={`${perm.etiqueta}: ${perm.descripcion}`}
-                              className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-xs transition-colors ${
-                                activo
-                                  ? 'border-clinica-200 bg-clinica-50/50'
-                                  : 'border-[var(--borde-sutil)] bg-[var(--color-inset)]/40'
-                              }`}
-                            >
-                              <input
-                                id={idControlPermiso}
-                                type="checkbox"
-                                checked={activo}
-                                disabled={bloqueadoPorRol}
-                                onChange={() => alternarPermisoUsuario(u, perm.clave)}
-                                className="mt-0.5 h-3.5 w-3.5 accent-clinica-600"
-                              />
-                              <div>
-                                <p className="font-semibold text-[var(--color-tinta)]">
-                                  {perm.etiqueta}
-                                </p>
-                                <p className="text-[11px] text-[var(--color-tinta-terciaria)]">
-                                  {perm.descripcion}
-                                </p>
-                              </div>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
+                    usuario={u}
+                    catalogoPermisos={catalogoPermisos}
+                    onCambiarRol={(rol) => cambiarRolUsuario(u, rol)}
+                    onAlternarActivo={() => alternarActivoUsuario(u)}
+                    onAlternarPermiso={(permiso) => alternarPermisoUsuario(u, permiso)}
+                    onGuardarEdicion={(payload) => editarUsuario(u, payload)}
+                  />
                 ))}
               </div>
             </div>
@@ -978,6 +917,211 @@ export default function Administracion() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+interface TarjetaUsuarioAdminProps {
+  usuario: UsuarioAdministrable;
+  catalogoPermisos: DefinicionPermiso[];
+  onCambiarRol: (rol: UserRole) => void;
+  onAlternarActivo: () => void;
+  onAlternarPermiso: (permiso: PermisoSistema) => void;
+  onGuardarEdicion: (payload: ActualizarUsuarioAdminPayload) => Promise<void>;
+}
+
+function TarjetaUsuarioAdmin({
+  usuario: u,
+  catalogoPermisos,
+  onCambiarRol,
+  onAlternarActivo,
+  onAlternarPermiso,
+  onGuardarEdicion,
+}: TarjetaUsuarioAdminProps) {
+  const [editando, setEditando] = useState(false);
+  const [nombreEditado, setNombreEditado] = useState(u.nombreCompleto);
+  const [passwordEditada, setPasswordEditada] = useState('');
+  const [guardando, setGuardando] = useState(false);
+
+  function abrirEdicion() {
+    setNombreEditado(u.nombreCompleto);
+    setPasswordEditada('');
+    setEditando((v) => !v);
+  }
+
+  async function manejarGuardarEdicion(e: FormEvent) {
+    e.preventDefault();
+    const payload: ActualizarUsuarioAdminPayload = {
+      nombreCompleto: nombreEditado.trim(),
+    };
+    if (passwordEditada.trim().length > 0) {
+      payload.password = passwordEditada;
+    }
+    setGuardando(true);
+    try {
+      await onGuardarEdicion(payload);
+      setEditando(false);
+      setPasswordEditada('');
+    } catch {
+      // El aviso superior ya muestra el error devuelto por el servicio.
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <div
+      className={`rounded-xl border border-[var(--borde-sutil)] bg-[var(--color-superficie)] p-5 ${
+        !u.activo ? 'opacity-60' : ''
+      }`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--borde-sutil)] pb-3">
+        <div>
+          <p className="font-semibold text-[var(--color-tinta)]">{u.nombreCompleto}</p>
+          <p className="font-mono text-xs text-[var(--color-tinta-terciaria)]">{u.email}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label={`Rol de ${u.nombreCompleto}`}
+            value={u.rol}
+            onChange={(e) => onCambiarRol(e.target.value as UserRole)}
+            className="h-8 rounded-lg border border-[var(--borde-control)] bg-[var(--color-inset)] px-2.5 text-xs font-medium"
+          >
+            {ROLES_OPCIONES.map((r) => (
+              <option key={r.valor} value={r.valor}>
+                {r.etiqueta}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={abrirEdicion}
+            aria-label={`Editar ${u.nombreCompleto}`}
+            className="btn-tactil inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--borde-control)] px-2.5 text-xs font-semibold text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)]"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Editar
+          </button>
+
+          <button
+            type="button"
+            onClick={onAlternarActivo}
+            className={`btn-tactil h-8 rounded-lg border px-2.5 text-xs font-semibold ${
+              u.activo
+                ? 'border-rose-200 text-rose-700 hover:bg-rose-50'
+                : 'border-clinica-500 text-clinica-700 hover:bg-clinica-50'
+            }`}
+          >
+            {u.activo ? 'Desactivar' : 'Reactivar'}
+          </button>
+        </div>
+      </div>
+
+      {editando && (
+        <form
+          onSubmit={manejarGuardarEdicion}
+          className="mt-3 grid gap-3 rounded-lg border border-[var(--borde-sutil)] bg-[var(--color-inset)]/60 p-3 sm:grid-cols-2"
+        >
+          <div>
+            <label
+              htmlFor={`usuario-editar-nombre-${u.id}`}
+              className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+            >
+              Nombre completo *
+            </label>
+            <input
+              id={`usuario-editar-nombre-${u.id}`}
+              type="text"
+              required
+              minLength={3}
+              value={nombreEditado}
+              onChange={(e) => setNombreEditado(e.target.value)}
+              className="mt-1 h-9 w-full rounded-lg border border-[var(--borde-control)] bg-[var(--color-superficie)] px-3 text-sm"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor={`usuario-editar-password-${u.id}`}
+              className="block text-xs font-semibold text-[var(--color-tinta-secundaria)]"
+            >
+              Nueva contraseña (opcional, mín. 8 caracteres)
+            </label>
+            <input
+              id={`usuario-editar-password-${u.id}`}
+              type="password"
+              minLength={8}
+              placeholder="Dejar vacío para mantener la actual"
+              value={passwordEditada}
+              onChange={(e) => setPasswordEditada(e.target.value)}
+              className="mt-1 h-9 w-full rounded-lg border border-[var(--borde-control)] bg-[var(--color-superficie)] px-3 text-sm"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 sm:col-span-2">
+            <button
+              type="button"
+              disabled={guardando}
+              onClick={() => setEditando(false)}
+              className="btn-tactil rounded-lg border border-[var(--borde-control)] bg-[var(--color-superficie)] px-3 py-1.5 text-xs font-semibold text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardando}
+              className="btn-tactil rounded-lg bg-clinica-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-clinica-700 disabled:opacity-50"
+            >
+              {guardando ? 'Guardando...' : 'Guardar cambios'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Matriz granular de permisos (añadir / quitar permisos) */}
+      <div className="mt-3">
+        <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--color-tinta-terciaria)]">
+          <Shield className="h-3.5 w-3.5 text-clinica-600" />
+          Permisos asignados (clic para activar o revocar)
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {catalogoPermisos.map((perm) => {
+            const activo =
+              u.rol === 'OWNER' || u.rol === 'ADMIN' || u.permisos.includes(perm.clave);
+            const bloqueadoPorRol = u.rol === 'OWNER' || u.rol === 'ADMIN';
+            const idControlPermiso = `permiso-${u.id}-${perm.clave}`;
+            return (
+              <label
+                key={perm.clave}
+                htmlFor={idControlPermiso}
+                aria-label={`${perm.etiqueta}: ${perm.descripcion}`}
+                className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-xs transition-colors ${
+                  activo
+                    ? 'border-clinica-200 bg-clinica-50/50'
+                    : 'border-[var(--borde-sutil)] bg-[var(--color-inset)]/40'
+                }`}
+              >
+                <input
+                  id={idControlPermiso}
+                  type="checkbox"
+                  checked={activo}
+                  disabled={bloqueadoPorRol}
+                  onChange={() => onAlternarPermiso(perm.clave)}
+                  className="mt-0.5 h-3.5 w-3.5 accent-clinica-600"
+                />
+                <div>
+                  <p className="font-semibold text-[var(--color-tinta)]">{perm.etiqueta}</p>
+                  <p className="text-[11px] text-[var(--color-tinta-terciaria)]">
+                    {perm.descripcion}
+                  </p>
+                </div>
+              </label>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

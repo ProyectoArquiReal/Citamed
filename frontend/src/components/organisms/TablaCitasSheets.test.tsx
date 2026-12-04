@@ -70,7 +70,7 @@ describe('TablaCitasSheets', () => {
     expect(screen.queryByText('Carlos Andrade')).not.toBeInTheDocument();
   });
 
-  it('filtra por especialista y servicio, ordena y alterna la densidad', async () => {
+  it('filtra por especialista y servicio y ordena sin botón de densidad', async () => {
     const user = userEvent.setup();
     render(<TablaCitasSheets citas={CITAS_PRUEBA} nombreExportacion="agenda" />);
 
@@ -92,8 +92,8 @@ describe('TablaCitasSheets', () => {
     expect(rows[1]).toHaveTextContent('CITA-002');
     expect(rows[2]).toHaveTextContent('CITA-001');
 
-    await user.click(screen.getByRole('button', { name: 'Compacta' }));
-    expect(screen.getByRole('button', { name: 'Cómoda' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Compacta' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cómoda' })).not.toBeInTheDocument();
   });
 
   it('ordena por paciente, servicio, especialista y estado', async () => {

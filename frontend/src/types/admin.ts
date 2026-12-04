@@ -54,7 +54,10 @@ export interface ActualizarUsuarioAdminPayload {
   rol?: UserRole;
   permisos?: PermisoSistema[];
   activo?: boolean;
+  password?: string;
 }
+
+export type ActualizarUsuarioAdminRequest = ActualizarUsuarioAdminPayload;
 
 export interface CrearEspecialistaPayload {
   registroProfesional: string;

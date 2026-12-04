@@ -13,6 +13,8 @@ import {
   Insumo,
   InsumoInsuficiente,
   RecetaItem,
+  RecetaVinculada,
+  ResumenReceta,
   stockDisponibleReal,
 } from '../domain/insumo';
 import {
@@ -34,6 +36,16 @@ interface InsumoDbRow extends Record<string, unknown> {
   stockComprometido: number | string;
   stockMinimo: number | string;
   esCritico?: boolean;
+  recetasVinculadas?: RecetaVinculada[];
+}
+
+interface ResumenRecetaDbRow extends Record<string, unknown> {
+  servicioId: string;
+  servicioCodigo: string;
+  servicioNombre: string;
+  servicioActivo: boolean;
+  citasReservadas: number | string;
+  items: RecetaItem[];
 }
 
 interface RecetaStockDbRow extends Record<string, unknown> {
@@ -75,6 +87,13 @@ function presentarInsumo(row: InsumoDbRow): Insumo {
     stockMinimo,
     alertaReposicion: alertaReposicion(disponible, stockMinimo),
     ...(row.esCritico !== undefined ? { esCritico: row.esCritico } : {}),
+    ...(row.recetasVinculadas !== undefined
+      ? {
+          recetasVinculadas: Array.isArray(row.recetasVinculadas)
+            ? row.recetasVinculadas
+            : [],
+        }
+      : {}),
   };
 }
 
@@ -94,7 +113,21 @@ export class PostgresInventarioRepository implements InventarioRepository {
            stock_fisico::FLOAT8 AS "stockFisico",
            stock_comprometido::FLOAT8 AS "stockComprometido",
            stock_minimo::FLOAT8 AS "stockMinimo",
-           es_critico AS "esCritico"
+           es_critico AS "esCritico",
+           COALESCE(
+             (SELECT json_agg(
+                json_build_object('servicioId', s.id, 'servicioNombre', s.nombre)
+                ORDER BY s.nombre ASC
+              )
+              FROM receta_items r
+              JOIN servicios s
+                ON s.consultorio_id = r.consultorio_id
+               AND s.id = r.servicio_id
+              WHERE r.consultorio_id = insumos.consultorio_id
+                AND r.insumo_id = insumos.id
+                AND s.activo = TRUE),
+             '[]'::json
+           ) AS "recetasVinculadas"
          FROM insumos
          WHERE activo = TRUE
          ORDER BY es_critico DESC, nombre ASC`,
@@ -233,6 +266,25 @@ export class PostgresInventarioRepository implements InventarioRepository {
         });
       }
 
+      const recetas = await client.query<{ id: string; nombre: string }>(
+        `SELECT s.id, s.nombre
+         FROM receta_items r
+         JOIN servicios s
+           ON s.consultorio_id = r.consultorio_id
+          AND s.id = r.servicio_id
+         WHERE r.insumo_id = $1 AND s.activo = TRUE
+         ORDER BY s.nombre ASC`,
+        [insumoId],
+      );
+      if (recetas.rows.length > 0) {
+        const nombres = recetas.rows.map((r) => r.nombre).join(', ');
+        throw new ConflictException({
+          code: 'INSUMO_EN_RECETAS',
+          message: `No se puede eliminar este producto porque está vinculado a las recetas de: ${nombres}. Retíralo primero de esas recetas.`,
+          recetas: recetas.rows,
+        });
+      }
+
       await client.query(
         'UPDATE insumos SET activo = FALSE, version = version + 1 WHERE id = $1',
         [insumoId],
@@ -313,11 +365,69 @@ export class PostgresInventarioRepository implements InventarioRepository {
     });
   }
 
+  async listarRecetas(consultorioId: string): Promise<ResumenReceta[]> {
+    return this.db.withTenantTx(consultorioId, async (client) => {
+      const result = await client.query<ResumenRecetaDbRow>(
+        `SELECT
+           s.id AS "servicioId",
+           s.codigo AS "servicioCodigo",
+           s.nombre AS "servicioNombre",
+           s.activo AS "servicioActivo",
+           COALESCE(
+             (SELECT COUNT(*)::INT
+              FROM citas c
+              WHERE c.consultorio_id = s.consultorio_id
+                AND c.servicio_id = s.id
+                AND c.estado = 'RESERVADA'),
+             0
+           ) AS "citasReservadas",
+           COALESCE(
+             (SELECT json_agg(
+                json_build_object(
+                  'insumoId', r.insumo_id,
+                  'cantidadRequerida', r.cantidad_requerida::FLOAT8
+                )
+                ORDER BY r.insumo_id ASC
+              )
+              FROM receta_items r
+              WHERE r.consultorio_id = s.consultorio_id
+                AND r.servicio_id = s.id),
+             '[]'::json
+           ) AS items
+         FROM servicios s
+         WHERE s.tipo = 'PROCEDIMIENTO'
+         ORDER BY s.activo DESC, s.nombre ASC`,
+      );
+
+      return result.rows.map((row) => ({
+        servicioId: row.servicioId,
+        servicioCodigo: row.servicioCodigo,
+        servicioNombre: row.servicioNombre,
+        servicioActivo: Boolean(row.servicioActivo),
+        citasReservadas: numero(row.citasReservadas ?? 0),
+        items: Array.isArray(row.items)
+          ? row.items.map((item) => ({
+              insumoId: item.insumoId,
+              cantidadRequerida: numero(item.cantidadRequerida),
+            }))
+          : [],
+      }));
+    });
+  }
+
   async configurarReceta(
     consultorioId: string,
     servicioId: string,
     items: RecetaItem[],
   ): Promise<RecetaItem[]> {
+    if (items.length === 0) {
+      throw new BadRequestException({
+        code: 'RECIPE_EMPTY_NOT_ALLOWED',
+        message:
+          'La receta debe incluir al menos un insumo. Para eliminarla usa la acción de eliminar receta.',
+      });
+    }
+
     return this.db.withTenantTx(consultorioId, async (client) => {
       await this.validarProcedimiento(client, servicioId, true);
 
@@ -365,6 +475,65 @@ export class PostgresInventarioRepository implements InventarioRepository {
         );
       }
       return items.map((item) => ({ ...item }));
+    });
+  }
+
+  async eliminarReceta(
+    consultorioId: string,
+    servicioId: string,
+  ): Promise<{ servicioId: string }> {
+    return this.db.withTenantTx(consultorioId, async (client) => {
+      const servicioRes = await client.query<{
+        id: string;
+        tipo: string;
+        activo: boolean;
+      }>(
+        `SELECT id, tipo, activo
+         FROM servicios
+         WHERE id = $1
+         FOR UPDATE`,
+        [servicioId],
+      );
+      const servicio = servicioRes.rows[0];
+      if (!servicio) {
+        throw new NotFoundException({
+          code: 'SERVICIO_NOT_FOUND',
+          message: 'El servicio no existe en este consultorio.',
+        });
+      }
+      if (servicio.tipo !== 'PROCEDIMIENTO') {
+        throw new BadRequestException({
+          code: 'RECETA_NO_APLICA',
+          message:
+            'Solo los servicios de tipo PROCEDIMIENTO pueden tener recetas de insumos.',
+        });
+      }
+      if (servicio.activo === true) {
+        throw new ConflictException({
+          code: 'PROCEDIMIENTO_ACTIVO_CON_RECETA',
+          message:
+            'No se puede eliminar la receta mientras el procedimiento esté activo en el catálogo. Desactívalo primero en Administración.',
+        });
+      }
+
+      const citasRes = await client.query<{ total: number | string }>(
+        `SELECT COUNT(*)::INT AS total
+         FROM citas
+         WHERE servicio_id = $1 AND estado = 'RESERVADA'`,
+        [servicioId],
+      );
+      if (numero(citasRes.rows[0]?.total ?? 0) > 0) {
+        throw new ConflictException({
+          code: 'PROCEDIMIENTO_ACTIVO_CON_RECETA',
+          message:
+            'No se puede eliminar la receta porque el procedimiento tiene citas reservadas activas.',
+        });
+      }
+
+      await client.query('DELETE FROM receta_items WHERE servicio_id = $1', [
+        servicioId,
+      ]);
+      return { servicioId };
     });
   }
 

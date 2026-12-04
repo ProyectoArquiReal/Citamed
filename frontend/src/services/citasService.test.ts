@@ -137,6 +137,12 @@ describe('citasService con API', () => {
     expect(servicio.mensajeDeError(errorHttp(403))).toContain('No tienes permiso');
     expect(servicio.mensajeDeError(errorHttp(404))).toContain('ya no existe');
     expect(servicio.mensajeDeError(errorHttp(409))).toContain('modificó esta cita');
+    expect(servicio.mensajeDeError(errorHttp(409, { message: 'Insumo en uso en receta' }))).toBe(
+      'Insumo en uso en receta',
+    );
+    expect(servicio.mensajeDeError(new servicio.ErrorMock(409, 'Receta bloqueada'))).toBe(
+      'Receta bloqueada',
+    );
     expect(servicio.mensajeDeError(errorHttp(422, { message: 'Revisa la cédula' }))).toBe('Revisa la cédula');
     expect(servicio.mensajeDeError(errorHttp(422, {}))).toBe('Revisa los datos ingresados.');
     expect(servicio.mensajeDeError(errorHttp(503))).toContain('servidor tuvo un problema');

@@ -57,4 +57,22 @@ describe('TablaInventario', () => {
     expect(screen.getAllByRole('row')).toHaveLength(1);
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
   });
+
+  it('muestra un indicador discreto cuando el insumo participa en recetas', () => {
+    render(
+      <TablaInventario
+        insumos={[
+          {
+            ...insumos[0],
+            recetasVinculadas: [
+              { servicioId: 'srv-002', servicioNombre: 'Profilaxis' },
+              { servicioId: 'srv-003', servicioNombre: 'Endodoncia' },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByText('En 2 recetas')).toHaveLength(2);
+  });
 });

@@ -1,3 +1,8 @@
+export interface RecetaVinculada {
+  servicioId: string;
+  servicioNombre: string;
+}
+
 export interface Insumo {
   id: string;
   sku?: string;
@@ -10,6 +15,7 @@ export interface Insumo {
   stockMinimo: number;
   alertaReposicion: boolean;
   esCritico?: boolean;
+  recetasVinculadas?: RecetaVinculada[];
 }
 
 export interface DatosCrearInsumo {
@@ -33,6 +39,15 @@ export interface DatosActualizarInsumo {
 export interface RecetaItem {
   insumoId: string;
   cantidadRequerida: number;
+}
+
+export interface ResumenReceta {
+  servicioId: string;
+  servicioCodigo: string;
+  servicioNombre: string;
+  servicioActivo: boolean;
+  citasReservadas: number;
+  items: RecetaItem[];
 }
 
 export interface InsumoInsuficiente {

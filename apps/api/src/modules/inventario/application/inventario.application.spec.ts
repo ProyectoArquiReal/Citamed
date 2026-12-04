@@ -10,7 +10,9 @@ function repositorioFalso() {
     listarInsumos: vi.fn().mockResolvedValue([{ id: 'insumo-1' }]),
     reponerInsumo: vi.fn().mockResolvedValue({ id: 'insumo-1' }),
     obtenerReceta: vi.fn().mockResolvedValue([{ insumoId: 'insumo-1', cantidadRequerida: 1 }]),
+    listarRecetas: vi.fn().mockResolvedValue([]),
     configurarReceta: vi.fn().mockResolvedValue([]),
+    eliminarReceta: vi.fn().mockResolvedValue({ servicioId: 'servicio-1' }),
     reservarStockCita: vi.fn().mockResolvedValue(undefined),
     completarStockCita: vi.fn().mockResolvedValue(undefined),
     liberarStockCita: vi.fn().mockResolvedValue(undefined),
@@ -34,10 +36,15 @@ describe('Casos de uso del contexto inventario', () => {
     await expect(
       new ObtenerRecetaUseCase(repositorio).execute('consultorio-1', 'servicio-1'),
     ).resolves.toHaveLength(1);
-    await new ConfigurarRecetaUseCase(repositorio).execute(
+    const configurar = new ConfigurarRecetaUseCase(repositorio);
+    await configurar.execute('consultorio-1', 'servicio-1', items);
+    await configurar.listarRecetas('consultorio-1');
+    await configurar.eliminarReceta('consultorio-1', 'servicio-1');
+
+    expect(repositorio.listarRecetas).toHaveBeenCalledWith('consultorio-1');
+    expect(repositorio.eliminarReceta).toHaveBeenCalledWith(
       'consultorio-1',
       'servicio-1',
-      items,
     );
 
     expect(repositorio.reponerInsumo).toHaveBeenCalledWith(

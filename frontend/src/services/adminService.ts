@@ -181,16 +181,24 @@ export async function actualizarUsuarioAdmin(
     await esperar(200);
     const idx = usuariosMock.findIndex((u) => u.id === id);
     if (idx < 0) throw new Error('Usuario no encontrado');
+    const { password, ...datos } = payload;
+    if (password !== undefined && password.length < 8) {
+      throw new Error('La contraseña debe tener al menos 8 caracteres.');
+    }
     usuariosMock[idx] = {
       ...usuariosMock[idx],
-      ...payload,
+      ...datos,
       permisos: payload.permisos ?? usuariosMock[idx].permisos,
     };
     return { ...usuariosMock[idx] };
   }
+  const body: ActualizarUsuarioAdminPayload = { ...payload };
+  if (!body.password?.trim()) {
+    delete body.password;
+  }
   const res = await api.patch<ApiDataResponse<UsuarioAdministrable>>(
     `/admin/usuarios/${encodeURIComponent(id)}`,
-    payload,
+    body,
   );
   return res.data.data;
 }

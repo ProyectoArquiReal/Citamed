@@ -24,11 +24,25 @@ describe('inventarioService', () => {
 
     await expect(servicio.guardarReceta(procedimiento.id, items)).resolves.toEqual(items);
     await expect(servicio.obtenerReceta(procedimiento.id)).resolves.toEqual(items);
+    await expect(servicio.guardarReceta(procedimiento.id, [])).rejects.toThrow(
+      'al menos un insumo',
+    );
     for (const cantidadRequerida of [0, 0.0001]) {
       await expect(
         servicio.guardarReceta(procedimiento.id, [{ insumoId: 'ins-01', cantidadRequerida }]),
       ).rejects.toThrow('hasta 3 decimales');
     }
+
+    const recetas = await servicio.listarRecetas();
+    expect(recetas.length).toBeGreaterThan(0);
+    expect(recetas[0]).toMatchObject({
+      servicioId: procedimiento.id,
+      servicioNombre: procedimiento.nombre,
+      items,
+    });
+    await expect(servicio.eliminarReceta(procedimiento.id)).resolves.toBeUndefined();
+    await expect(servicio.obtenerReceta(procedimiento.id)).resolves.toEqual([]);
+    await expect(servicio.eliminarReceta(procedimiento.id)).rejects.toThrow('no tiene una receta');
   }, 15_000);
 
   it('con datos de prueba repone stock y valida la cantidad', async () => {
@@ -72,6 +86,24 @@ describe('inventarioService', () => {
     await expect(servicio.eliminarInsumo(creado.id)).rejects.toThrow('no encontrado');
     await expect(servicio.eliminarInsumo('ins-01')).rejects.toThrow('stock comprometido');
     await expect(servicio.obtenerReceta('sin-receta')).resolves.toEqual([]);
+
+    // Regla A1: no permite eliminar un producto sin stock comprometido si participa en una receta.
+    const vinculado = await servicio.crearInsumo({
+      sku: 'VINC-01',
+      nombre: 'Insumo en receta',
+      unidadMedida: 'UNIDAD',
+      stockFisico: 5,
+      stockMinimo: 1,
+    });
+    const [procedimiento] = await servicio.listarProcedimientos();
+    await servicio.guardarReceta(procedimiento.id, [
+      { insumoId: vinculado.id, cantidadRequerida: 1 },
+    ]);
+    await expect(servicio.eliminarInsumo(vinculado.id)).rejects.toThrow('forma parte de la receta');
+    const listado = await servicio.listarInsumos();
+    expect(listado.find((i) => i.id === vinculado.id)?.recetasVinculadas).toEqual([
+      { servicioId: procedimiento.id, servicioNombre: procedimiento.nombre },
+    ]);
   }, 15_000);
 
   it('con la API usa las rutas del contrato', async () => {
@@ -114,6 +146,7 @@ describe('inventarioService', () => {
     const get = vi.spyOn(api, 'get').mockImplementation(async (ruta: string) => {
       if (ruta === '/insumos') return { data: { data: [insumo] } } as never;
       if (ruta === '/servicios') return { data: { data: servicios } } as never;
+      if (ruta === '/recetas') return { data: { data: [] } } as never;
       return { data: { items } } as never;
     });
     const put = vi.spyOn(api, 'put').mockResolvedValue({ data: {} });
@@ -123,10 +156,14 @@ describe('inventarioService', () => {
 
     await expect(servicio.listarInsumos()).resolves.toEqual([insumo]);
     await expect(servicio.listarProcedimientos()).resolves.toEqual([servicios[1]]);
+    await expect(servicio.listarRecetas()).resolves.toEqual([]);
+    expect(get).toHaveBeenCalledWith('/recetas');
     await expect(servicio.obtenerReceta('srv 1')).resolves.toEqual(items);
     expect(get).toHaveBeenLastCalledWith('/servicios/srv%201/receta');
     await servicio.guardarReceta('srv-1', items);
     expect(put).toHaveBeenCalledWith('/servicios/srv-1/receta', { items });
+    await servicio.eliminarReceta('srv-1');
+    expect(remove).toHaveBeenCalledWith('/servicios/srv-1/receta');
     await servicio.reponerInsumo('sellador', { cantidad: 2, motivo: 'Compra' });
     expect(post).toHaveBeenCalledWith('/insumos/sellador/reponer', { cantidad: 2, motivo: 'Compra' });
     await servicio.crearInsumo({

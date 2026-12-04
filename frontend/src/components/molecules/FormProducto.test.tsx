@@ -112,4 +112,26 @@ describe('FormProducto', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
     expect(onCerrar).toHaveBeenCalledOnce();
   });
+
+  it('muestra advertencia en modo edición cuando el insumo está vinculado a recetas', () => {
+    render(
+      <FormProducto
+        insumoEditar={{
+          ...producto,
+          recetasVinculadas: [
+            { servicioId: 'srv-002', servicioNombre: 'Profilaxis y Limpieza Dental' },
+          ],
+        }}
+        guardando={false}
+        error={null}
+        onCrear={vi.fn()}
+        onActualizar={vi.fn()}
+        onCerrar={vi.fn()}
+      />,
+    );
+
+    const nota = screen.getByRole('note');
+    expect(nota).toHaveTextContent('Profilaxis y Limpieza Dental');
+    expect(nota).toHaveTextContent('Si cambias la unidad de medida');
+  });
 });

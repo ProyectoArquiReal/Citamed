@@ -61,12 +61,17 @@ export function mensajeDeError(error: unknown, mensajes: Partial<Record<number, 
 
   if (status === undefined) return 'No se pudo conectar con el servidor. Revisa tu conexión.';
   const personalizado = mensajes[status];
+  // 409: otra recepcionista modificó la misma cita (concurrencia) o regla de negocio del dominio.
+  if (status === 409) {
+    if (error instanceof ErrorMock && error.message) return error.message;
+    const data = axios.isAxiosError(error) ? error.response?.data : undefined;
+    if (typeof data?.message === 'string' && data.message.trim()) return data.message;
+    return personalizado ?? 'Otra persona modificó esta cita. Actualiza la agenda.';
+  }
   if (personalizado) return personalizado;
   if (status === 401) return 'Tu sesión expiró. Vuelve a iniciar sesión.';
   if (status === 403) return 'No tienes permiso para hacer esta acción.';
   if (status === 404) return 'La cita ya no existe.';
-  // 409: otra recepcionista modificó la misma cita (concurrencia) o no hay stock/horario.
-  if (status === 409) return 'Otra persona modificó esta cita. Actualiza la agenda.';
   // 422: datos inválidos (ej. cantidad de reposición <= 0). Se muestra el motivo que da el servidor.
   if (status === 422) {
     if (error instanceof ErrorMock) return error.message;

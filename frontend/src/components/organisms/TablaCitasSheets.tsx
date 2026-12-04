@@ -5,8 +5,6 @@ import {
   ArrowUpDown,
   Download,
   FilterX,
-  Rows2,
-  Rows3,
   Search,
 } from 'lucide-react';
 import type { CitaResumen, EstadoCita } from '../../types/agenda';
@@ -27,7 +25,7 @@ interface TablaCitasSheetsProps {
 
 /**
  * Grilla tabular estilo Google Sheets para auditar y gestionar citas en cualquier período.
- * Incluye búsqueda instantánea, filtros por columna, ordenamiento, densidad compacta y CSV.
+ * Incluye búsqueda instantánea, filtros por columna, ordenamiento y exportación CSV.
  */
 export default function TablaCitasSheets({
   citas,
@@ -40,7 +38,6 @@ export default function TablaCitasSheets({
   const [filtroEstado, setFiltroEstado] = useState('');
   const [ordenPor, setOrdenPor] = useState<ColumnaOrden>('fecha');
   const [direccion, setDireccion] = useState<DireccionOrden>('asc');
-  const [compacta, setCompacta] = useState(true);
 
   const especialistasUnicos = useMemo(() => {
     const mapa = new Map<string, string>();
@@ -142,8 +139,6 @@ export default function TablaCitasSheets({
     );
   }
 
-  const pyCelda = compacta ? 'py-2' : 'py-3';
-
   return (
     <div className="overflow-hidden rounded-xl border border-[var(--borde-sutil)] bg-[var(--color-superficie)]">
       {/* Barra de herramientas estilo hoja de cálculo */}
@@ -216,16 +211,6 @@ export default function TablaCitasSheets({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setCompacta((c) => !c)}
-            title={compacta ? 'Cambiar a vista cómoda' : 'Cambiar a vista compacta'}
-            className="btn-tactil inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--borde-control)] bg-[var(--color-superficie)] px-2.5 text-xs font-medium text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)]"
-          >
-            {compacta ? <Rows3 className="h-3.5 w-3.5" /> : <Rows2 className="h-3.5 w-3.5" />}
-            {compacta ? 'Compacta' : 'Cómoda'}
-          </button>
-
           <button
             type="button"
             disabled={citasFiltradas.length === 0}
@@ -328,17 +313,17 @@ export default function TablaCitasSheets({
                   className="border-b border-[var(--borde-sutil)] transition-colors hover:bg-clinica-50/45"
                 >
                   <td
-                    className={`border-r border-[var(--borde-sutil)] bg-[var(--color-inset)]/40 px-2.5 ${pyCelda} text-center font-mono text-xs tabular-nums text-[var(--color-tinta-tenue)]`}
+                    className="border-r border-[var(--borde-sutil)] bg-[var(--color-inset)]/40 px-2.5 py-2.5 text-center font-mono text-xs tabular-nums text-[var(--color-tinta-tenue)]"
                   >
                     {idx + 1}
                   </td>
                   <td
-                    className={`border-r border-[var(--borde-sutil)] px-3 ${pyCelda} font-mono text-xs font-medium tabular-nums text-[var(--color-tinta-secundaria)] whitespace-nowrap`}
+                    className="border-r border-[var(--borde-sutil)] px-3 py-2.5 font-mono text-xs font-medium tabular-nums text-[var(--color-tinta-secundaria)] whitespace-nowrap"
                   >
                     {cita.codigo}
                   </td>
                   <td
-                    className={`border-r border-[var(--borde-sutil)] px-3 ${pyCelda} whitespace-nowrap tabular-nums`}
+                    className="border-r border-[var(--borde-sutil)] px-3 py-2.5 whitespace-nowrap tabular-nums"
                   >
                     <div className="font-medium text-[var(--color-tinta)]">
                       {formatearFechaCorta(fechaLocal(cita.fechaInicio))}
@@ -347,7 +332,7 @@ export default function TablaCitasSheets({
                       {horaLocal(cita.fechaInicio)} – {horaLocal(cita.fechaFin)}
                     </div>
                   </td>
-                  <td className={`border-r border-[var(--borde-sutil)] px-3 ${pyCelda}`}>
+                  <td className="border-r border-[var(--borde-sutil)] px-3 py-2.5">
                     <div className="font-medium text-[var(--color-tinta)]">
                       {cita.pacienteNombre}
                     </div>
@@ -358,11 +343,11 @@ export default function TablaCitasSheets({
                     )}
                   </td>
                   <td
-                    className={`border-r border-[var(--borde-sutil)] px-3 ${pyCelda} whitespace-nowrap`}
+                    className="border-r border-[var(--borde-sutil)] px-3 py-2.5 whitespace-nowrap"
                   >
                     <Telefono telefono={cita.pacienteTelefono} />
                   </td>
-                  <td className={`border-r border-[var(--borde-sutil)] px-3 ${pyCelda}`}>
+                  <td className="border-r border-[var(--borde-sutil)] px-3 py-2.5">
                     <div className="font-medium text-[var(--color-tinta)]">
                       {cita.servicio.nombre}
                     </div>
@@ -371,17 +356,17 @@ export default function TablaCitasSheets({
                     </span>
                   </td>
                   <td
-                    className={`border-r border-[var(--borde-sutil)] px-3 ${pyCelda} text-[var(--color-tinta-secundaria)]`}
+                    className="border-r border-[var(--borde-sutil)] px-3 py-2.5 text-[var(--color-tinta-secundaria)]"
                   >
                     {cita.especialista.nombreCompleto}
                   </td>
                   <td
-                    className={`border-r border-[var(--borde-sutil)] px-3 ${pyCelda} whitespace-nowrap`}
+                    className="border-r border-[var(--borde-sutil)] px-3 py-2.5 whitespace-nowrap"
                   >
                     <EstadoBadge estado={cita.estado} />
                   </td>
                   {renderAcciones && (
-                    <td className={`px-3 ${pyCelda} text-right whitespace-nowrap`}>
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
                       {renderAcciones(cita)}
                     </td>
                   )}

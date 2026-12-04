@@ -1,4 +1,4 @@
-import { PackagePlus, Pencil, Trash2 } from 'lucide-react';
+import { ClipboardList, PackagePlus, Pencil, Trash2 } from 'lucide-react';
 import type { Insumo } from '../../types/inventario';
 import SemaforoStock from '../atoms/SemaforoStock';
 
@@ -84,6 +84,16 @@ export default function TablaInventario({
                     {i.unidadMedida}
                     {i.categoria ? ` · ${i.categoria}` : ''}
                   </span>
+                  {i.recetasVinculadas && i.recetasVinculadas.length > 0 && (
+                    <span
+                      title={`En recetas: ${i.recetasVinculadas.map((r) => r.servicioNombre).join(', ')}`}
+                      className="mt-1 inline-flex items-center gap-1 rounded-md bg-clinica-50 px-1.5 py-0.5 text-[11px] font-medium text-clinica-700 ring-1 ring-clinica-200/70"
+                    >
+                      <ClipboardList className="h-3 w-3" />
+                      En {i.recetasVinculadas.length}{' '}
+                      {i.recetasVinculadas.length === 1 ? 'receta' : 'recetas'}
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums">{i.stockFisico}</td>
                 <td className="px-4 py-3 text-right tabular-nums text-[var(--color-tinta-terciaria)]">
@@ -122,6 +132,16 @@ export default function TablaInventario({
                   {i.sku ? `${i.sku} · ` : ''}
                   {i.unidadMedida}
                 </p>
+                {i.recetasVinculadas && i.recetasVinculadas.length > 0 && (
+                  <span
+                    title={`En recetas: ${i.recetasVinculadas.map((r) => r.servicioNombre).join(', ')}`}
+                    className="mt-1 inline-flex items-center gap-1 rounded-md bg-clinica-50 px-1.5 py-0.5 text-[11px] font-medium text-clinica-700 ring-1 ring-clinica-200/70"
+                  >
+                    <ClipboardList className="h-3 w-3" />
+                    En {i.recetasVinculadas.length}{' '}
+                    {i.recetasVinculadas.length === 1 ? 'receta' : 'recetas'}
+                  </span>
+                )}
               </div>
               <SemaforoStock insumo={i} />
             </div>

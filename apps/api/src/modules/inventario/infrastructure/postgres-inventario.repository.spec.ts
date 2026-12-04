@@ -64,8 +64,13 @@ function respuesta(...rows: Record<string, unknown>[]): RespuestaConsulta {
 }
 
 describe('PostgresInventarioRepository', () => {
-  it('presenta el disponible y la alerta calculados para los insumos activos', async () => {
-    const { repository } = crearRepositorio([respuesta(insumoDb)]);
+  it('presenta el disponible, la alerta y las recetas vinculadas para los insumos activos', async () => {
+    const { repository } = crearRepositorio([
+      respuesta({
+        ...insumoDb,
+        recetasVinculadas: [{ servicioId: 'servicio-1', servicioNombre: 'Profilaxis' }],
+      }),
+    ]);
     await expect(repository.listarInsumos('consultorio-1')).resolves.toEqual([
       {
         id: 'insumo-1',
@@ -76,6 +81,7 @@ describe('PostgresInventarioRepository', () => {
         stockDisponibleReal: 10,
         stockMinimo: 11,
         alertaReposicion: true,
+        recetasVinculadas: [{ servicioId: 'servicio-1', servicioNombre: 'Profilaxis' }],
       },
     ]);
   });
@@ -173,16 +179,38 @@ describe('PostgresInventarioRepository', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('elimina lógicamente el insumo solo cuando no tiene stock comprometido', async () => {
+  it('elimina lógicamente el insumo solo cuando no tiene stock comprometido ni recetas activas (Regla A1)', async () => {
     const { repository, query } = crearRepositorio([
       respuesta({ id: 'insumo-1', stockComprometido: 0 }),
+      respuesta(),
       respuesta(),
     ]);
     await expect(
       repository.eliminarInsumo('consultorio-1', 'insumo-1'),
     ).resolves.toEqual({ id: 'insumo-1' });
     expect(query.mock.calls[0][0]).toContain('FOR UPDATE');
-    expect(query.mock.calls[1][0]).toContain('activo = FALSE');
+    expect(query.mock.calls[1][0]).toContain('FROM receta_items');
+    expect(query.mock.calls[2][0]).toContain('activo = FALSE');
+
+    const enRecetas = crearRepositorio([
+      respuesta({ id: 'insumo-1', stockComprometido: 0 }),
+      respuesta(
+        { id: 'servicio-1', nombre: 'Endodoncia' },
+        { id: 'servicio-2', nombre: 'Profilaxis' },
+      ),
+    ]);
+    await expect(
+      enRecetas.repository.eliminarInsumo('consultorio-1', 'insumo-1'),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'INSUMO_EN_RECETAS',
+        recetas: [
+          { id: 'servicio-1', nombre: 'Endodoncia' },
+          { id: 'servicio-2', nombre: 'Profilaxis' },
+        ],
+      },
+    });
+    expect(enRecetas.query).toHaveBeenCalledTimes(2);
 
     const comprometido = crearRepositorio([
       respuesta({ id: 'insumo-1', stockComprometido: 1 }),
@@ -256,7 +284,7 @@ describe('PostgresInventarioRepository', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('reemplaza de forma transaccional los items de receta y permite la lista vacía', async () => {
+  it('reemplaza de forma transaccional los items de receta y rechaza la lista vacía (Regla C)', async () => {
     const items = [{ insumoId: 'insumo-1', cantidadRequerida: 2 }];
     const { repository, query } = crearRepositorio([
       respuesta({ id: 'servicio-1', tipo: 'PROCEDIMIENTO', activo: true }),
@@ -269,14 +297,81 @@ describe('PostgresInventarioRepository', () => {
     ).resolves.toEqual(items);
     expect(query.mock.calls[3][0]).toContain('UNNEST');
 
-    const vacia = crearRepositorio([
-      respuesta({ id: 'servicio-1', tipo: 'PROCEDIMIENTO', activo: true }),
+    const vacia = crearRepositorio([]);
+    await expect(
+      vacia.repository.configurarReceta('consultorio-1', 'servicio-1', []),
+    ).rejects.toMatchObject({
+      response: { code: 'RECIPE_EMPTY_NOT_ALLOWED' },
+    });
+    expect(vacia.query).not.toHaveBeenCalled();
+  });
+
+  it('lista el resumen de recetas de procedimientos con conteo de citas reservadas', async () => {
+    const { repository, query } = crearRepositorio([
+      respuesta({
+        servicioId: 'servicio-1',
+        servicioCodigo: 'PRO-001',
+        servicioNombre: 'Profilaxis',
+        servicioActivo: true,
+        citasReservadas: 3,
+        items: [{ insumoId: 'insumo-1', cantidadRequerida: '2.5' }],
+      }),
+    ]);
+
+    await expect(repository.listarRecetas('consultorio-1')).resolves.toEqual([
+      {
+        servicioId: 'servicio-1',
+        servicioCodigo: 'PRO-001',
+        servicioNombre: 'Profilaxis',
+        servicioActivo: true,
+        citasReservadas: 3,
+        items: [{ insumoId: 'insumo-1', cantidadRequerida: 2.5 }],
+      },
+    ]);
+    expect(query.mock.calls[0][0]).toContain("tipo = 'PROCEDIMIENTO'");
+  });
+
+  it('elimina una receta solo si el procedimiento está inactivo y sin citas reservadas (Regla D1)', async () => {
+    const exito = crearRepositorio([
+      respuesta({ id: 'servicio-1', tipo: 'PROCEDIMIENTO', activo: false }),
+      respuesta({ total: 0 }),
       respuesta(),
     ]);
     await expect(
-      vacia.repository.configurarReceta('consultorio-1', 'servicio-1', []),
-    ).resolves.toEqual([]);
-    expect(vacia.query).toHaveBeenCalledTimes(2);
+      exito.repository.eliminarReceta('consultorio-1', 'servicio-1'),
+    ).resolves.toEqual({ servicioId: 'servicio-1' });
+    expect(exito.query.mock.calls[2][0]).toContain('DELETE FROM receta_items');
+
+    const noExiste = crearRepositorio([respuesta()]);
+    await expect(
+      noExiste.repository.eliminarReceta('consultorio-1', 'servicio-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const valoracion = crearRepositorio([
+      respuesta({ id: 'servicio-1', tipo: 'VALORACION', activo: false }),
+    ]);
+    await expect(
+      valoracion.repository.eliminarReceta('consultorio-1', 'servicio-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const activo = crearRepositorio([
+      respuesta({ id: 'servicio-1', tipo: 'PROCEDIMIENTO', activo: true }),
+    ]);
+    await expect(
+      activo.repository.eliminarReceta('consultorio-1', 'servicio-1'),
+    ).rejects.toMatchObject({
+      response: { code: 'PROCEDIMIENTO_ACTIVO_CON_RECETA' },
+    });
+
+    const conCitas = crearRepositorio([
+      respuesta({ id: 'servicio-1', tipo: 'PROCEDIMIENTO', activo: false }),
+      respuesta({ total: 2 }),
+    ]);
+    await expect(
+      conCitas.repository.eliminarReceta('consultorio-1', 'servicio-1'),
+    ).rejects.toMatchObject({
+      response: { code: 'PROCEDIMIENTO_ACTIVO_CON_RECETA' },
+    });
   });
 
   it('rechaza recetas duplicadas o con insumos inactivos', async () => {

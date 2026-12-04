@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Package, Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
 import type {
   ActualizarInsumoRequest,
   CrearInsumoRequest,
@@ -24,18 +24,14 @@ import ResumenInventario from '../components/molecules/ResumenInventario';
 import FormReposicion from '../components/molecules/FormReposicion';
 import FormProducto from '../components/molecules/FormProducto';
 import TablaInventario from '../components/organisms/TablaInventario';
-import EditorReceta from '../components/organisms/EditorReceta';
-
-type Pestana = 'insumos' | 'recetas';
 
 /**
- * Página /inventario — Gestión completa de productos/insumos críticos y recetas clínicas.
+ * Página /inventario — Gestión de productos e insumos críticos.
  * Contabilidad en 2 fases: Stock Disponible Real = Stock Físico − Stock Comprometido.
  */
 export default function Inventario() {
   const puedeEditar = tienePermisoSesion(getSession(), 'inventario:gestionar');
 
-  const [pestana, setPestana] = useState<Pestana>('insumos');
   const [insumos, setInsumos] = useState<Insumo[]>([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
@@ -157,7 +153,7 @@ export default function Inventario() {
   async function manejarEliminarProducto(insumo: Insumo) {
     if (
       !window.confirm(
-        `¿Eliminar "${insumo.nombre}" del inventario? Solo se permite si no tiene stock comprometido.`,
+        `¿Eliminar "${insumo.nombre}" del inventario? Solo se permite si no tiene stock comprometido ni participa en recetas.`,
       )
     ) {
       return;
@@ -170,18 +166,12 @@ export default function Inventario() {
       setAviso({
         tipo: 'error',
         texto: mensajeDeError(e, {
-          409: 'No se puede eliminar este producto porque tiene stock comprometido en citas activas.',
+          404: MENSAJES_INVENTARIO[404],
+          409: 'No se puede eliminar este producto porque tiene stock comprometido o está vinculado a una receta.',
         }),
       });
     }
   }
-
-  const clasePestana = (p: Pestana) =>
-    `btn-tactil flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium ${
-      pestana === p
-        ? 'bg-[var(--color-superficie)] text-clinica-700 shadow-xs'
-        : 'text-[var(--color-tinta-secundaria)] hover:text-[var(--color-tinta)]'
-    }`;
 
   return (
     <div className="space-y-5">
@@ -189,36 +179,34 @@ export default function Inventario() {
         <div>
           <h1 className="text-2xl font-bold text-[var(--color-tinta)]">Inventario y productos</h1>
           <p className="text-sm text-[var(--color-tinta-terciaria)]">
-            Disponible real = Físico − Comprometido · Control de productos y recetas clínicas
+            Disponible real = Físico − Comprometido · Control de productos e insumos críticos
           </p>
         </div>
-        {pestana === 'insumos' && (
-          <div className="flex items-center gap-2">
-            {puedeEditar && (
-              <button
-                type="button"
-                onClick={() => {
-                  setInsumoAEditar(null);
-                  setErrorModal(null);
-                  setModalProductoAbierto(true);
-                }}
-                className="btn-tactil inline-flex h-9 items-center gap-1.5 rounded-lg bg-clinica-600 px-3.5 text-xs font-semibold text-white hover:bg-clinica-700"
-              >
-                <Plus className="h-4 w-4" />
-                Nuevo producto
-              </button>
-            )}
+        <div className="flex items-center gap-2">
+          {puedeEditar && (
             <button
               type="button"
-              onClick={recargar}
-              disabled={cargando}
-              className="btn-tactil flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--borde-control)] bg-[var(--color-superficie)] text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)] disabled:opacity-50"
-              aria-label="Actualizar inventario"
+              onClick={() => {
+                setInsumoAEditar(null);
+                setErrorModal(null);
+                setModalProductoAbierto(true);
+              }}
+              className="btn-tactil inline-flex h-9 items-center gap-1.5 rounded-lg bg-clinica-600 px-3.5 text-xs font-semibold text-white hover:bg-clinica-700"
             >
-              <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
+              <Plus className="h-4 w-4" />
+              Nuevo producto
             </button>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            onClick={recargar}
+            disabled={cargando}
+            className="btn-tactil flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--borde-control)] bg-[var(--color-superficie)] text-[var(--color-tinta-secundaria)] hover:bg-[var(--color-inset)] disabled:opacity-50"
+            aria-label="Actualizar inventario"
+          >
+            <RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
       </div>
 
       {USANDO_MOCKS && (
@@ -233,29 +221,6 @@ export default function Inventario() {
         </p>
       )}
 
-      <div className="inline-flex rounded-xl bg-[var(--color-inset)] p-1" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pestana === 'insumos'}
-          onClick={() => setPestana('insumos')}
-          className={clasePestana('insumos')}
-        >
-          <Package className="h-4 w-4" />
-          Insumos y productos
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pestana === 'recetas'}
-          onClick={() => setPestana('recetas')}
-          className={clasePestana('recetas')}
-        >
-          <ClipboardList className="h-4 w-4" />
-          Recetas
-        </button>
-      </div>
-
       {aviso && <Aviso tipo={aviso.tipo} texto={aviso.texto} />}
 
       {cargando ? (
@@ -266,30 +231,26 @@ export default function Inventario() {
           titulo={errorCarga}
           accion={{ texto: 'Reintentar', onClick: recargar }}
         />
-      ) : pestana === 'insumos' ? (
-        insumos.length === 0 ? (
-          <PanelMensaje tipo="vacio" titulo="No hay insumos registrados" />
-        ) : (
-          <>
-            <ResumenInventario insumos={insumos} />
-            <TablaInventario
-              insumos={ordenados}
-              onReponer={puedeEditar ? abrirReposicion : undefined}
-              onEditar={
-                puedeEditar
-                  ? (insumo) => {
-                      setInsumoAEditar(insumo);
-                      setErrorModal(null);
-                      setModalProductoAbierto(true);
-                    }
-                  : undefined
-              }
-              onEliminar={puedeEditar ? manejarEliminarProducto : undefined}
-            />
-          </>
-        )
+      ) : insumos.length === 0 ? (
+        <PanelMensaje tipo="vacio" titulo="No hay insumos registrados" />
       ) : (
-        <EditorReceta insumos={insumos} puedeEditar={puedeEditar} />
+        <>
+          <ResumenInventario insumos={insumos} />
+          <TablaInventario
+            insumos={ordenados}
+            onReponer={puedeEditar ? abrirReposicion : undefined}
+            onEditar={
+              puedeEditar
+                ? (insumo) => {
+                    setInsumoAEditar(insumo);
+                    setErrorModal(null);
+                    setModalProductoAbierto(true);
+                  }
+                : undefined
+            }
+            onEliminar={puedeEditar ? manejarEliminarProducto : undefined}
+          />
+        </>
       )}
 
       {insumoAReponer && (

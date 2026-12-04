@@ -48,6 +48,7 @@ export class InventarioController {
 
   @Get('insumos')
   async getInsumos(@CurrentUser() user: AuthUserPayload) {
+    this.exigirPermisoLectura(user);
     const data = await this.listarInsumos.execute(user.consultorioId);
     return { data };
   }
@@ -111,11 +112,19 @@ export class InventarioController {
     return { data };
   }
 
+  @Get('recetas')
+  async getRecetas(@CurrentUser() user: AuthUserPayload) {
+    this.exigirPermisoLectura(user);
+    const data = await this.configurarReceta.listarRecetas(user.consultorioId);
+    return { data };
+  }
+
   @Get('servicios/:id/receta')
   async getReceta(
     @CurrentUser() user: AuthUserPayload,
     @Param('id', uuidPipe) servicioId: string,
   ) {
+    this.exigirPermisoLectura(user);
     const items = await this.obtenerReceta.execute(
       user.consultorioId,
       servicioId,
@@ -137,6 +146,29 @@ export class InventarioController {
       dto.items,
     );
     return { items };
+  }
+
+  @Delete('servicios/:id/receta')
+  @HttpCode(HttpStatus.OK)
+  async deleteReceta(
+    @CurrentUser() user: AuthUserPayload,
+    @Param('id', uuidPipe) servicioId: string,
+  ) {
+    this.exigirPermisoGestion(user);
+    const data = await this.configurarReceta.eliminarReceta(
+      user.consultorioId,
+      servicioId,
+    );
+    return { data };
+  }
+
+  private exigirPermisoLectura(user: AuthUserPayload): void {
+    if (!tienePermiso(user, 'inventario:ver')) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN_ROLE',
+        message: 'No tienes permiso para consultar el inventario o las recetas.',
+      });
+    }
   }
 
   private exigirPermisoGestion(user: AuthUserPayload): void {

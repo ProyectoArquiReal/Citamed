@@ -174,8 +174,18 @@ describe('PostgresAdministracionRepository — horario de especialista', () => {
         rol: 'RECEPCION',
         permisos: ['agenda:ver'] as never,
         activo: false,
+        passwordHash: 'nuevo-hash',
       }),
     ).resolves.toMatchObject({ id: 'usuario-1', rol: 'RECEPCION' });
+    expect(query.mock.calls[0][0]).toContain('password_hash = COALESCE($6, password_hash)');
+    expect(query.mock.calls[0][1]).toEqual([
+      'usuario-1',
+      'Ana Torres',
+      'RECEPCIONISTA',
+      ['agenda:ver'],
+      false,
+      'nuevo-hash',
+    ]);
     await expect(
       repository.actualizarUsuario('consultorio-1', 'ausente', {}),
     ).rejects.toMatchObject({ response: { code: 'USER_NOT_FOUND' } });

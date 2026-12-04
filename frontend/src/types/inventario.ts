@@ -1,4 +1,9 @@
-// Tipos del contexto `inventario` (v0.2.0 + CRUD de productos en Citamed Studio).
+// Tipos del contexto `inventario` (v0.2.0 + CRUD de productos y gestión de recetas en v0.3.0).
+
+export interface RecetaVinculada {
+  servicioId: string;
+  servicioNombre: string;
+}
 
 export interface Insumo {
   id: string;
@@ -12,6 +17,7 @@ export interface Insumo {
   stockMinimo: number;
   alertaReposicion: boolean; // true si stockDisponibleReal < stockMinimo (regla del backend)
   esCritico?: boolean;
+  recetasVinculadas?: RecetaVinculada[];
 }
 
 export interface CrearInsumoRequest {
@@ -46,5 +52,15 @@ export interface RecetaItem {
 
 // GET/PUT /api/servicios/:id/receta
 export interface RecetaProcedimiento {
+  items: RecetaItem[];
+}
+
+// GET /api/recetas
+export interface ResumenReceta {
+  servicioId: string;
+  servicioCodigo: string;
+  servicioNombre: string;
+  servicioActivo: boolean;
+  citasReservadas: number;
   items: RecetaItem[];
 }

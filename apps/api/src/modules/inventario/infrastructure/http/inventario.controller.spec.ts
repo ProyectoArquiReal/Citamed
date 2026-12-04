@@ -8,7 +8,11 @@ function crearControlador() {
     listarInsumos: { execute: vi.fn().mockResolvedValue([{ id: 'insumo-1' }]) },
     reponerInsumo: { execute: vi.fn().mockResolvedValue({ id: 'insumo-1' }) },
     obtenerReceta: { execute: vi.fn().mockResolvedValue([{ insumoId: 'insumo-1' }]) },
-    configurarReceta: { execute: vi.fn().mockResolvedValue([{ insumoId: 'insumo-1' }]) },
+    configurarReceta: {
+      execute: vi.fn().mockResolvedValue([{ insumoId: 'insumo-1' }]),
+      listarRecetas: vi.fn().mockResolvedValue([{ servicioId: 'servicio-1' }]),
+      eliminarReceta: vi.fn().mockResolvedValue({ servicioId: 'servicio-1' }),
+    },
     gestionarInsumo: {
       crear: vi.fn().mockResolvedValue({ id: 'insumo-1' }),
       actualizar: vi.fn().mockResolvedValue({ id: 'insumo-1' }),
@@ -39,14 +43,40 @@ describe('InventarioController', () => {
     await expect(controller.getInsumos(bodega)).resolves.toEqual({
       data: [{ id: 'insumo-1' }],
     });
+    await expect(controller.getRecetas(bodega)).resolves.toEqual({
+      data: [{ servicioId: 'servicio-1' }],
+    });
     await expect(controller.getReceta(bodega, 'servicio-1')).resolves.toEqual({
       items: [{ insumoId: 'insumo-1' }],
     });
     expect(casos.listarInsumos.execute).toHaveBeenCalledWith('consultorio-1');
+    expect(casos.configurarReceta.listarRecetas).toHaveBeenCalledWith('consultorio-1');
     expect(casos.obtenerReceta.execute).toHaveBeenCalledWith(
       'consultorio-1',
       'servicio-1',
     );
+  });
+
+  it('restringe la lectura de insumos y recetas a usuarios con permiso inventario:ver', async () => {
+    const { controller, casos } = crearControlador();
+    const sinPermiso: AuthUserPayload = {
+      ...bodega,
+      rol: 'ESPECIALISTA',
+      permisos: ['agenda:ver'],
+    };
+
+    await expect(controller.getInsumos(sinPermiso)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(controller.getRecetas(sinPermiso)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(
+      controller.getReceta(sinPermiso, 'servicio-1'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(casos.listarInsumos.execute).not.toHaveBeenCalled();
+    expect(casos.configurarReceta.listarRecetas).not.toHaveBeenCalled();
+    expect(casos.obtenerReceta.execute).not.toHaveBeenCalled();
   });
 
   it('restringe reposición y edición de receta a ADMIN_BODEGA', async () => {
@@ -72,12 +102,23 @@ describe('InventarioController', () => {
       dtoReceta.items,
     );
 
+    await expect(
+      controller.deleteReceta(bodega, 'servicio-1'),
+    ).resolves.toEqual({ data: { servicioId: 'servicio-1' } });
+    expect(casos.configurarReceta.eliminarReceta).toHaveBeenCalledWith(
+      'consultorio-1',
+      'servicio-1',
+    );
+
     const recepcion = { ...bodega, rol: 'RECEPCIONISTA' };
     await expect(
       controller.postReposicion(recepcion, 'insumo-1', dtoReposicion),
     ).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
       controller.putReceta(recepcion, 'servicio-1', dtoReceta),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      controller.deleteReceta(recepcion, 'servicio-1'),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 

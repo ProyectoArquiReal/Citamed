@@ -35,6 +35,8 @@ describe('LoginPage', () => {
   it('mantiene el acceso a registro deshabilitado incluso si la ruta solicita ese modo', () => {
     render(<LoginPage modoInicial="registro" />);
 
+    expect(screen.getByRole('heading', { name: '¡BIENVENIDO A CLÍNICA SONRISA!' })).toBeInTheDocument();
+    expect(screen.getByText('Citamed')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Ingreso de personal' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Registrarse' })).toBeDisabled();
     expect(screen.queryByLabelText('Nombre completo')).not.toBeInTheDocument();
@@ -44,6 +46,7 @@ describe('LoginPage', () => {
       'src',
       '/logo-citamed-positivo.png',
     );
+    expect(screen.getByText('By Citamed (release 0.3.0)')).toBeInTheDocument();
     expect(mocks.register).not.toHaveBeenCalled();
   });
 

@@ -60,8 +60,14 @@ describe('adminService', () => {
       activo: true,
     });
     await expect(
-      service.actualizarUsuarioAdmin(usuario.id, { nombreCompleto: 'Andrea Cedeño M.' , permisos: [] }),
+      service.actualizarUsuarioAdmin(usuario.id, { nombreCompleto: 'Andrea Cedeño M.', permisos: [] }),
     ).resolves.toMatchObject({ nombreCompleto: 'Andrea Cedeño M.', permisos: [] });
+    await expect(
+      service.actualizarUsuarioAdmin(usuario.id, { password: 'corta' }),
+    ).rejects.toThrow('8 caracteres');
+    await expect(
+      service.actualizarUsuarioAdmin(usuario.id, { password: 'nueva-password-segura' }),
+    ).resolves.toMatchObject({ id: usuario.id });
     await expect(service.actualizarUsuarioAdmin('ausente', {})).rejects.toThrow('Usuario no encontrado');
     await expect(service.desactivarUsuarioAdmin(usuario.id)).resolves.toEqual({ id: usuario.id });
     await expect(service.desactivarUsuarioAdmin('ausente')).resolves.toEqual({ id: 'ausente' });
@@ -161,10 +167,15 @@ describe('adminService', () => {
     ]);
 
     await service.crearUsuarioAdmin({ nombreCompleto: 'Usuario API', email: 'api@citamed.test', password: 'clave', rol: 'ADMIN' });
-    await service.actualizarUsuarioAdmin('usr / 1', { rol: 'ADMIN' });
+    await service.actualizarUsuarioAdmin('usr / 1', { rol: 'ADMIN', password: '   ' });
+    await service.actualizarUsuarioAdmin('usr / 1', { nombreCompleto: 'Usuario Editado', password: 'nuevaClave123' });
     await service.desactivarUsuarioAdmin('usr / 1');
     expect(post).toHaveBeenCalledWith('/admin/usuarios', expect.any(Object));
     expect(patch).toHaveBeenCalledWith('/admin/usuarios/usr%20%2F%201', { rol: 'ADMIN' });
+    expect(patch).toHaveBeenCalledWith('/admin/usuarios/usr%20%2F%201', {
+      nombreCompleto: 'Usuario Editado',
+      password: 'nuevaClave123',
+    });
     expect(remove).toHaveBeenCalledWith('/admin/usuarios/usr%20%2F%201');
 
     await service.crearEspecialistaAdmin({

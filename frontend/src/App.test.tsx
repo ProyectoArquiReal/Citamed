@@ -32,18 +32,23 @@ describe('App routes', () => {
     expect(screen.getByRole('tab', { name: 'Registrarse' })).toBeDisabled();
   });
 
-  it('manda una ruta desconocida al enlace de inicio de sesión', () => {
+  it('manda una ruta desconocida al enlace de inicio de sesión y muestra el pie global', () => {
     renderAt('/ruta-que-no-existe');
 
     expect(screen.getByRole('heading', { name: 'Página no encontrada' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute('href', '/login');
+    expect(screen.getByText('By Citamed (release 0.3.0)')).toBeInTheDocument();
   });
 
-  it('protege las páginas internas cuando no existe una sesión válida', () => {
+  it('protege las páginas internas (/inicio y /recetas) cuando no existe una sesión válida', () => {
     localStorage.setItem(SESSION_KEY, JSON.stringify({ role: 'ADMIN', token: '' }));
-    renderAt('/inicio');
+    const { unmount } = renderAt('/inicio');
 
     expect(screen.getByRole('heading', { name: 'Ingreso de personal' })).toBeInTheDocument();
     expect(screen.queryByText('Hola')).not.toBeInTheDocument();
+
+    unmount();
+    renderAt('/recetas');
+    expect(screen.getByRole('heading', { name: 'Ingreso de personal' })).toBeInTheDocument();
   });
 });

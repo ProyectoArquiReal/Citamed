@@ -231,6 +231,24 @@ describe('AdministracionService', () => {
       'u-1',
       {},
     );
+
+    await service.actualizarUsuario(consultorioId, 'u-admin', 'u-1', {
+      password: '  NuevaClave123  ',
+    });
+    const datosPassword = vi.mocked(repo.actualizarUsuario).mock.calls[2][2];
+    expect(datosPassword.passwordHash).toBeDefined();
+    expect(datosPassword.passwordHash).not.toBe('NuevaClave123');
+    expect(datosPassword.passwordHash).toMatch(/^\$argon2/);
+
+    await service.actualizarUsuario(consultorioId, 'u-admin', 'u-1', {
+      password: '   ',
+    });
+    expect(repo.actualizarUsuario).toHaveBeenLastCalledWith(
+      consultorioId,
+      'u-1',
+      {},
+    );
+
     await expect(
       service.desactivarUsuario(consultorioId, 'u-admin', 'u-1'),
     ).resolves.toEqual({ id: 'u-1' });

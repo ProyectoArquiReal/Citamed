@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import type {
   ActualizarInsumoRequest,
   CrearInsumoRequest,
@@ -84,6 +84,25 @@ export default function FormProducto({
         </div>
 
         <form onSubmit={manejarEnvio} className="space-y-4">
+          {esEdicion && insumoEditar?.recetasVinculadas && insumoEditar.recetasVinculadas.length > 0 && (
+            <div
+              role="note"
+              className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  Insumo vinculado a {insumoEditar.recetasVinculadas.length}{' '}
+                  {insumoEditar.recetasVinculadas.length === 1 ? 'receta' : 'recetas'}:{' '}
+                  {insumoEditar.recetasVinculadas.map((r) => r.servicioNombre).join(', ')}.
+                </p>
+                <p>
+                  Si cambias la unidad de medida, revisa las cantidades configuradas en Recetas.
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {!esEdicion && (
               <div>

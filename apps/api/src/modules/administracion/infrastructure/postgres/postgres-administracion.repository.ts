@@ -165,7 +165,8 @@ export class PostgresAdministracionRepository implements AdministracionRepositor
          SET nombre_completo = COALESCE($2, nombre_completo),
              rol = COALESCE($3::rol_usuario, rol),
              permisos = COALESCE($4::text[], permisos),
-             activo = COALESCE($5, activo)
+             activo = COALESCE($5, activo),
+             password_hash = COALESCE($6, password_hash)
          WHERE id = $1
          RETURNING
            id,
@@ -182,6 +183,7 @@ export class PostgresAdministracionRepository implements AdministracionRepositor
           datos.rol ? aRolDb(datos.rol) : null,
           datos.permisos ?? null,
           datos.activo ?? null,
+          datos.passwordHash ?? null,
         ],
       );
       if (!res.rows[0]) {

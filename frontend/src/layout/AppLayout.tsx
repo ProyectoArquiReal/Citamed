@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   CalendarDays,
   CalendarPlus,
+  ClipboardList,
   Home,
   LogOut,
   Menu,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import { getSession, logout, tienePermisoSesion } from '../services/authService';
 import { INVENTARIO_HABILITADO } from '../constants/funciones';
-import { APP_VERSION } from '../constants/version';
+import PiePagina from '../components/atoms/PiePagina';
 import type { PermisoSistema } from '../types/auth';
 
 interface ItemNavegacion {
@@ -57,7 +58,10 @@ export default function AppLayout() {
     { to: '/agendar', texto: 'Agendar cita', Icono: CalendarPlus, permisoRequerido: 'citas:agendar' },
     { to: '/agenda', texto: 'Agenda', Icono: CalendarDays, permisoRequerido: 'agenda:ver' },
     ...(INVENTARIO_HABILITADO
-      ? [{ to: '/inventario', texto: 'Inventario', Icono: Package, permisoRequerido: 'inventario:ver' as PermisoSistema }]
+      ? [
+          { to: '/inventario', texto: 'Inventario', Icono: Package, permisoRequerido: 'inventario:ver' as PermisoSistema },
+          { to: '/recetas', texto: 'Recetas', Icono: ClipboardList, permisoRequerido: 'inventario:ver' as PermisoSistema },
+        ]
       : []),
     ...(puedeAdministrar
       ? [
@@ -185,9 +189,6 @@ export default function AppLayout() {
             <LogOut className="h-4 w-4" />
             Cerrar sesión
           </button>
-          <p className="px-2.5 font-mono text-[10px] text-[var(--color-tinta-tenue)]">
-            v{APP_VERSION}
-          </p>
         </div>
       </aside>
 
@@ -196,9 +197,7 @@ export default function AppLayout() {
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <Outlet />
         </main>
-        <footer className="border-t border-[var(--borde-sutil)] px-6 py-3 text-center text-xs text-[var(--color-tinta-tenue)] lg:hidden">
-          Agendamiento de Citas Médicas · v{APP_VERSION}
-        </footer>
+        <PiePagina />
       </div>
     </div>
   );

@@ -17,4 +17,12 @@ export class ConfigurarRecetaUseCase {
       items,
     );
   }
+
+  listarRecetas(consultorioId: string) {
+    return this.inventario.listarRecetas!(consultorioId);
+  }
+
+  eliminarReceta(consultorioId: string, servicioId: string) {
+    return this.inventario.eliminarReceta!(consultorioId, servicioId);
+  }
 }
