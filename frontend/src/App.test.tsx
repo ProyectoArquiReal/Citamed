@@ -37,7 +37,7 @@ describe('App routes', () => {
 
     expect(screen.getByRole('heading', { name: 'Página no encontrada' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute('href', '/login');
-    expect(screen.getByText('By Citamed (release 0.3.0)')).toBeInTheDocument();
+    expect(screen.getByText('By Citamed (release 0.3.2)')).toBeInTheDocument();
   });
 
   it('protege las páginas internas (/inicio y /recetas) cuando no existe una sesión válida', () => {

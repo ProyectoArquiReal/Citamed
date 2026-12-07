@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import { getSession, tienePermisoSesion } from '../services/authService';
 import { INVENTARIO_HABILITADO } from '../constants/funciones';
-import { fechaLarga, hoy } from '../utils/fechas';
 
 /**
  * Vista de inicio operativo: resume accesos directos según los permisos reales de la sesión.
@@ -32,9 +31,6 @@ export default function Inicio() {
         <h1 className="text-2xl font-bold text-[var(--color-tinta)]">
           Hola{sesion?.nombre ? `, ${sesion.nombre}` : ''}
         </h1>
-        <p className="text-sm text-[var(--color-tinta-terciaria)]">
-          {fechaLarga(hoy())} · Clínica Dental Sonrisa Integral
-        </p>
       </header>
 
       <div className="grid gap-4 md:grid-cols-2">

@@ -71,9 +71,6 @@ export default function Recetas() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-[var(--color-tinta)]">Recetas clínicas</h1>
-          <p className="text-sm text-[var(--color-tinta-terciaria)]">
-            Configura los insumos comprometidos por cada procedimiento. Las valoraciones no requieren receta.
-          </p>
         </div>
         <button
           type="button"

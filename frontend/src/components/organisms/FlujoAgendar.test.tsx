@@ -105,16 +105,16 @@ async function completarHastaPaso3(
     await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
   );
   await user.click(
-    screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
+    screen.getByRole('button', { name: 'Continuar' }),
   );
 
   await user.type(screen.getByLabelText('Nombre completo *'), '  Ana Pérez  ');
-  await user.type(screen.getByLabelText('Teléfono *'), ' +593999123456 ');
+  await user.type(screen.getByLabelText('Teléfono *'), '999123456');
   if (documento) {
     await user.type(screen.getByLabelText('Documento de identidad (opcional)'), documento);
   }
   await user.click(
-    screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+    screen.getByRole('button', { name: 'Continuar' }),
   );
 
   await user.click(screen.getByRole('button', { name: '02/12/2026' }));
@@ -162,12 +162,12 @@ describe('FlujoAgendar', () => {
       await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
     );
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
     await user.type(screen.getByLabelText('Nombre completo *'), 'Ana Pérez');
-    await user.type(screen.getByLabelText('Teléfono *'), '+593999123456');
+    await user.type(screen.getByLabelText('Teléfono *'), '999123456');
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
     await user.click(screen.getByRole('button', { name: '02/12/2026' }));
     await user.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
@@ -207,11 +207,11 @@ describe('FlujoAgendar', () => {
     await user.click(
       await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
     );
-    await user.click(screen.getByRole('button', { name: 'Continuar: datos del paciente' }));
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
     await user.type(screen.getByLabelText('Nombre completo *'), 'Ana Pérez');
-    await user.type(screen.getByLabelText('Teléfono *'), '+593999123456');
+    await user.type(screen.getByLabelText('Teléfono *'), '999123456');
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
     await user.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
 
@@ -244,12 +244,12 @@ describe('FlujoAgendar', () => {
       await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
     );
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
     await user.type(screen.getByLabelText('Nombre completo *'), 'Ana Pérez');
-    await user.type(screen.getByLabelText('Teléfono *'), '+593999123456');
+    await user.type(screen.getByLabelText('Teléfono *'), '999123456');
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -309,15 +309,47 @@ describe('FlujoAgendar', () => {
       await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
     );
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
 
     expect(
-      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     ).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Cambiar servicio' }));
     expect(
       screen.getByRole('heading', { name: 'Selecciona un servicio clínico' }),
     ).toBeInTheDocument();
+  });
+
+  it('muestra prefijo fijo +593, normaliza 09XXXXXXXX y valida celulares ecuatorianos', async () => {
+    const user = userEvent.setup();
+    render(<FlujoAgendar />);
+
+    await user.click(
+      await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Continuar' }),
+    );
+
+    expect(screen.getByLabelText('Código de país Ecuador +593')).toHaveTextContent('+593');
+
+    const nombreInput = screen.getByLabelText('Nombre completo *');
+    const telefonoInput = screen.getByLabelText('Teléfono *');
+    const botonContinuar = screen.getByRole('button', {
+      name: 'Continuar',
+    });
+
+    await user.type(nombreInput, 'Ana Pérez');
+    await user.type(telefonoInput, '812345678');
+    expect(botonContinuar).toBeDisabled();
+    expect(
+      screen.getByText('Ingresa 9 dígitos celulares iniciando en 9 (sin +593 ni 0 inicial).'),
+    ).toBeInTheDocument();
+
+    await user.clear(telefonoInput);
+    await user.type(telefonoInput, '0987654321');
+    expect(telefonoInput).toHaveValue('987654321');
+    expect(botonContinuar).toBeEnabled();
   });
 });

@@ -26,6 +26,12 @@ import {
   evaluarDisponibilidadReceta,
   type EstadoDisponibilidadReceta,
 } from '../../utils/stock';
+import {
+  esTelefonoEcuadorValido,
+  formatearTelefonoEcuadorE164,
+  normalizarTelefonoEcuadorLocal,
+  PREFIJO_TELEFONO_EC,
+} from '../../utils/telefono';
 import CalendarioMes from '../molecules/CalendarioMes';
 import TarjetaComprobanteCita from './TarjetaComprobanteCita';
 
@@ -328,8 +334,10 @@ export default function FlujoAgendar() {
     Boolean(servicioSeleccionado) &&
     estadoStockSeleccionado !== 'INSUFICIENTE' &&
     estadoStockSeleccionado !== 'VERIFICANDO';
+  const telefonoInvalido =
+    pacienteTelefono.length > 0 && !esTelefonoEcuadorValido(pacienteTelefono);
   const puedeEnviarDatosPaciente =
-    pacienteNombre.trim().length >= 2 && pacienteTelefono.trim().length >= 7;
+    pacienteNombre.trim().length >= 2 && esTelefonoEcuadorValido(pacienteTelefono);
   const puedeAvanzarPaciente = puedeAvanzarServicio && puedeEnviarDatosPaciente;
   const franjasCandidatas =
     servicioSeleccionado && especialistaSeleccionado
@@ -387,7 +395,7 @@ export default function FlujoAgendar() {
     const payload = {
       fechaInicio: construirFechaInicioIso(fechaSeleccionada, franjaSeleccionada),
       pacienteNombre: pacienteNombre.trim(),
-      pacienteTelefono: pacienteTelefono.trim(),
+      pacienteTelefono: formatearTelefonoEcuadorE164(pacienteTelefono),
       ...(pacienteDocumento.trim() ? { pacienteDocumento: pacienteDocumento.trim() } : {}),
       servicioId: servicioSeleccionado.id,
       especialistaId: especialistaSeleccionado.id,
@@ -447,9 +455,6 @@ export default function FlujoAgendar() {
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Agendar nueva cita</h1>
-          <p className="text-sm text-slate-600">
-            Flujo guiado en 3 pasos: servicio, datos del paciente y agenda disponible.
-          </p>
         </div>
         {USANDO_MOCKS && (
           <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800">
@@ -572,7 +577,7 @@ export default function FlujoAgendar() {
               onClick={() => setPasoActual(2)}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Continuar: datos del paciente
+              Continuar
             </button>
           </div>
         </div>
@@ -605,15 +610,50 @@ export default function FlujoAgendar() {
               <label htmlFor="pacienteTelefono" className="block text-sm font-medium text-slate-700">
                 Teléfono *
               </label>
-              <input
-                id="pacienteTelefono"
-                type="tel"
-                required
-                value={pacienteTelefono}
-                onChange={(e) => setPacienteTelefono(e.target.value)}
-                placeholder="Ej. +593987654321"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-              />
+              <div className="mt-1 flex overflow-hidden rounded-lg border border-slate-300 focus-within:border-blue-600">
+                <span
+                  aria-label="Código de país Ecuador +593"
+                  className="inline-flex select-none items-center gap-1.5 border-r border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700"
+                >
+                  <svg
+                    viewBox="0 0 24 16"
+                    className="h-4 w-6 shrink-0 rounded-[2px] ring-1 ring-black/10"
+                    aria-hidden="true"
+                  >
+                    <rect width="24" height="8" y="0" fill="#FFDD00" />
+                    <rect width="24" height="4" y="8" fill="#034EA2" />
+                    <rect width="24" height="4" y="12" fill="#ED1C24" />
+                    {/* Escudo de armas de Ecuador */}
+                    <path d="M9 4.8 Q12 3.2 15 4.8 L13.8 5.6 Q12 4.9 10.2 5.6 Z" fill="#4B2E1E" />
+                    <ellipse cx="12" cy="8.2" rx="2.3" ry="2.8" fill="#C99700" stroke="#7A5600" strokeWidth="0.4" />
+                    <ellipse cx="12" cy="7.6" rx="1.5" ry="1.3" fill="#6EC1E4" />
+                    <path d="M10.6 8.6 L12 6.9 L13.4 8.6 Z" fill="#FFFFFF" />
+                    <path d="M10.4 8.6 Q12 9.8 13.6 8.6 L13.2 10.1 Q12 10.7 10.8 10.1 Z" fill="#2E7D32" />
+                  </svg>
+                  <span>{PREFIJO_TELEFONO_EC}</span>
+                </span>
+                <input
+                  id="pacienteTelefono"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  required
+                  value={pacienteTelefono}
+                  onChange={(e) => setPacienteTelefono(normalizarTelefonoEcuadorLocal(e.target.value))}
+                  placeholder="987654321"
+                  aria-describedby="pacienteTelefonoAyuda"
+                  aria-invalid={telefonoInvalido}
+                  className="w-full min-w-0 bg-white px-3 py-2 text-sm focus:outline-none"
+                />
+              </div>
+              <p
+                id="pacienteTelefonoAyuda"
+                className={`mt-1 text-xs ${telefonoInvalido ? 'text-rose-600' : 'text-slate-500'}`}
+              >
+                {telefonoInvalido
+                  ? 'Ingresa 9 dígitos celulares iniciando en 9 (sin +593 ni 0 inicial).'
+                  : '9 dígitos celulares iniciando en 9 (ej. 987654321).'}
+              </p>
             </div>
 
             <div>
@@ -651,7 +691,7 @@ export default function FlujoAgendar() {
               }}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Continuar: elegir fecha y especialista
+              Continuar
             </button>
           </div>
         </div>

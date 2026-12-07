@@ -136,6 +136,7 @@ describe('Administracion para recepción', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Usuarios y permisos' }));
     expect(await screen.findByText('Valeria Cevallos')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Permisos de Valeria Cevallos' }));
     expect(screen.getByRole('checkbox', { name: /Consultar inventario/ })).not.toBeChecked();
     fireEvent.click(screen.getByRole('checkbox', { name: /Consultar inventario/ }));
     await waitFor(() => expect(mocks.actualizarUsuarioAdmin).toHaveBeenCalledWith('usuario-1', {
@@ -166,6 +167,7 @@ describe('Administracion para recepción', () => {
     mocks.crearUsuarioAdmin.mockResolvedValue(personalNuevo);
     render(<Administracion />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Usuarios y permisos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo usuario' }));
     fireEvent.change(screen.getByLabelText('Nombre completo *'), { target: { value: 'Andrea Cedeño' } });
     fireEvent.change(screen.getByLabelText('Correo electrónico *'), { target: { value: 'andrea@example.test' } });
     fireEvent.change(screen.getByLabelText('Contraseña temporal *'), { target: { value: 'clave-segura' } });

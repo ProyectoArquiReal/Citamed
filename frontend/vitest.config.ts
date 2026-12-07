@@ -14,6 +14,7 @@ export default defineConfig({
         'src/components/organisms/EditorReceta.tsx',
         'src/components/organisms/TarjetaHorarioEspecialista.tsx',
         'src/components/organisms/FlujoAgendar.tsx',
+        'src/components/organisms/PanelUsuariosAdmin.tsx',
         'src/components/organisms/TablaCitasSheets.tsx',
         'src/components/molecules/CalendarioMes.tsx',
         'src/components/molecules/FormProducto.tsx',
@@ -32,6 +33,7 @@ export default defineConfig({
         'src/components/organisms/TablaInventario.tsx',
         'src/utils/periodos.ts',
         'src/utils/stock.ts',
+        'src/utils/telefono.ts',
       ],
       reporter: [['lcov', { projectRoot: '../' }], 'text'],
       thresholds: {
