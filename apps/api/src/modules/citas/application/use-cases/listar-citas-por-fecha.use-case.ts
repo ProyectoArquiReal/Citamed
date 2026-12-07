@@ -19,7 +19,7 @@ export class ListarCitasPorFechaUseCase {
     return new ApplicationError(
       400,
       'INVALID_DATE_FORMAT',
-      'El parámetro query ?fecha=YYYY-MM-DD es obligatorio y debe ser una fecha válida.',
+      'El parámetro fecha (?fecha=YYYY-MM-DD) es obligatorio y debe contener una fecha válida.',
     );
   }
 }
