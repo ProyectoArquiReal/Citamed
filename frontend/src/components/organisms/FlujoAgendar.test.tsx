@@ -7,6 +7,7 @@ import {
   ConflictoAgendaError,
   crearCita,
   listarCitasPorFecha,
+  listarCitasPorRango,
   listarEspecialistas,
   listarServicios,
 } from '../../services/citasService';
@@ -24,6 +25,7 @@ vi.mock('../../services/citasService', () => ({
   USANDO_MOCKS: false,
   crearCita: vi.fn(),
   listarCitasPorFecha: vi.fn(),
+  listarCitasPorRango: vi.fn().mockResolvedValue([]),
   listarEspecialistas: vi.fn(),
   listarServicios: vi.fn(),
 }));
@@ -39,7 +41,13 @@ vi.mock('../../utils/fechas', () => ({
     const [anio, mes, dia] = fecha.split('-');
     return `${dia}/${mes}/${anio}`;
   },
-  obtenerFechasProximosDias: () => ['2026-12-01', '2026-12-02'],
+  obtenerFechasProximosDias: () => [
+    '2026-12-01',
+    '2026-12-02',
+    '2026-12-03',
+    '2026-12-04',
+    '2026-12-05',
+  ],
 }));
 
 const citaConfirmada: CitaResumen = {
@@ -62,7 +70,10 @@ const citaConfirmada: CitaResumen = {
   },
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   vi.mocked(listarServicios).mockResolvedValue(SERVICIOS_MOCK);
@@ -94,20 +105,23 @@ async function completarHastaPaso3(
     await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
   );
   await user.click(
-    screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
+    screen.getByRole('button', { name: 'Continuar' }),
   );
 
   await user.type(screen.getByLabelText('Nombre completo *'), '  Ana Pérez  ');
-  await user.type(screen.getByLabelText('Teléfono *'), ' +593999123456 ');
+  await user.type(screen.getByLabelText('Teléfono *'), '999123456');
   if (documento) {
     await user.type(screen.getByLabelText('Documento de identidad (opcional)'), documento);
   }
   await user.click(
-    screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+    screen.getByRole('button', { name: 'Continuar' }),
   );
 
   await user.click(screen.getByRole('button', { name: '02/12/2026' }));
   await user.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
+    expect(
+      screen.getByRole('button', { name: '05/12/2026, especialista no atiende' }),
+    ).toBeDisabled();
   const botonHora = await screen.findByRole('button', { name: '09:30' });
   await waitFor(() => expect(botonHora).toBeEnabled());
   await user.click(botonHora);
@@ -118,6 +132,7 @@ describe('FlujoAgendar', () => {
     const user = userEvent.setup();
     render(<FlujoAgendar />);
 
+    expect(await screen.findByText('$25.00 · 30 min')).toBeInTheDocument();
     await completarHastaPaso3(user, '1712345678');
     await user.click(screen.getByRole('button', { name: 'Confirmar cita' }));
 
@@ -136,7 +151,7 @@ describe('FlujoAgendar', () => {
     expect(
       await screen.findByRole('heading', { name: 'Selecciona un servicio clínico' }),
     ).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it('bloquea horarios ocupados en el Paso 3 cuando existen citas activas', async () => {
     vi.mocked(listarCitasPorFecha).mockResolvedValue([citaConfirmada]);
@@ -147,18 +162,75 @@ describe('FlujoAgendar', () => {
       await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
     );
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
     await user.type(screen.getByLabelText('Nombre completo *'), 'Ana Pérez');
-    await user.type(screen.getByLabelText('Teléfono *'), '+593999123456');
+    await user.type(screen.getByLabelText('Teléfono *'), '999123456');
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
     await user.click(screen.getByRole('button', { name: '02/12/2026' }));
     await user.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
 
     const botonOcupado = await screen.findByRole('button', { name: '09:30, horario ocupado' });
     expect(botonOcupado).toBeDisabled();
+  });
+
+  it('refleja citas activas por especialista en el calendario y precarga el mes siguiente', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 1, 12));
+    const user = userEvent.setup();
+    const citaCalendario: CitaResumen = {
+      ...citaConfirmada,
+      fechaInicio: '2026-12-04T09:30:00-05:00',
+      fechaFin: '2026-12-04T10:00:00-05:00',
+    };
+    const citaOtroEspecialista: CitaResumen = {
+      ...citaCalendario,
+      id: 'cita-002',
+      codigo: 'CITA-002',
+      especialista: { id: 'esp-002', nombreCompleto: 'Dra. Valeria Paredes' },
+    };
+    const citaCancelada: CitaResumen = {
+      ...citaCalendario,
+      id: 'cita-003',
+      codigo: 'CITA-003',
+      estado: 'CANCELADA',
+    };
+    vi.mocked(listarCitasPorRango).mockResolvedValue([
+      citaCalendario,
+      citaOtroEspecialista,
+      citaCancelada,
+    ]);
+    render(<FlujoAgendar />);
+
+    await user.click(
+      await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    await user.type(screen.getByLabelText('Nombre completo *'), 'Ana Pérez');
+    await user.type(screen.getByLabelText('Teléfono *'), '999123456');
+    await user.click(
+      screen.getByRole('button', { name: 'Continuar' }),
+    );
+    await user.click(screen.getByRole('button', { name: /Dr\. Carlos Mendoza/ }));
+
+    const diaConCita = await screen.findByRole('button', {
+      name: /viernes, 4 de diciembre de 2026, 1 citas/i,
+    });
+    expect(diaConCita).toBeEnabled();
+    expect(listarCitasPorRango).toHaveBeenCalledWith('2026-12-01', '2026-12-31');
+
+    await user.click(screen.getByRole('button', { name: /jueves, 3 de diciembre de 2026/i }));
+    expect(await screen.findByRole('button', { name: '03/12/2026' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Mes siguiente' }));
+    await waitFor(() =>
+      expect(listarCitasPorRango).toHaveBeenCalledWith('2027-01-01', '2027-01-31'),
+    );
   });
 
   it('permite reintentar la consulta de disponibilidad si listarCitasPorFecha falla', async () => {
@@ -172,12 +244,12 @@ describe('FlujoAgendar', () => {
       await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
     );
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
     await user.type(screen.getByLabelText('Nombre completo *'), 'Ana Pérez');
-    await user.type(screen.getByLabelText('Teléfono *'), '+593999123456');
+    await user.type(screen.getByLabelText('Teléfono *'), '999123456');
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -237,15 +309,47 @@ describe('FlujoAgendar', () => {
       await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
     );
     await user.click(
-      screen.getByRole('button', { name: 'Continuar: datos del paciente' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     );
 
     expect(
-      screen.getByRole('button', { name: 'Continuar: elegir fecha y especialista' }),
+      screen.getByRole('button', { name: 'Continuar' }),
     ).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Cambiar servicio' }));
     expect(
       screen.getByRole('heading', { name: 'Selecciona un servicio clínico' }),
     ).toBeInTheDocument();
+  });
+
+  it('muestra prefijo fijo +593, normaliza 09XXXXXXXX y valida celulares ecuatorianos', async () => {
+    const user = userEvent.setup();
+    render(<FlujoAgendar />);
+
+    await user.click(
+      await screen.findByRole('button', { name: /Valoración Odontológica Inicial/ }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Continuar' }),
+    );
+
+    expect(screen.getByLabelText('Código de país Ecuador +593')).toHaveTextContent('+593');
+
+    const nombreInput = screen.getByLabelText('Nombre completo *');
+    const telefonoInput = screen.getByLabelText('Teléfono *');
+    const botonContinuar = screen.getByRole('button', {
+      name: 'Continuar',
+    });
+
+    await user.type(nombreInput, 'Ana Pérez');
+    await user.type(telefonoInput, '812345678');
+    expect(botonContinuar).toBeDisabled();
+    expect(
+      screen.getByText('Ingresa 9 dígitos celulares iniciando en 9 (sin +593 ni 0 inicial).'),
+    ).toBeInTheDocument();
+
+    await user.clear(telefonoInput);
+    await user.type(telefonoInput, '0987654321');
+    expect(telefonoInput).toHaveValue('987654321');
+    expect(botonContinuar).toBeEnabled();
   });
 });

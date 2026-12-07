@@ -23,7 +23,7 @@ export class JwtAuthGuard implements CanActivate {
     if (!authorization?.startsWith('Bearer ')) {
       throw new UnauthorizedException({
         code: 'UNAUTHORIZED',
-        message: 'Token Bearer requerido en el encabezado Authorization.',
+        message: 'Se requiere un token Bearer en el encabezado Authorization.',
       });
     }
 

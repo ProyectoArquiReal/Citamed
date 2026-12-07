@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Loader2, PackagePlus, X } from "lucide-react";
 import type { Insumo, ReponerInsumoRequest } from "../../types/inventario";
+import { formatearUnidadMedida } from "../../utils/stock";
 
 interface Props {
   insumo: Insumo;
@@ -19,6 +20,7 @@ export default function FormReposicion({ insumo, guardando, error, onGuardar, on
   const cantidadNumero = Number(cantidad);
   // Validación en el cliente para feedback inmediato; el backend vuelve a validar (422).
   const cantidadValida = Number.isInteger(cantidadNumero) && cantidadNumero > 0;
+  const unidadStockActual = formatearUnidadMedida(insumo.unidadMedida, insumo.stockFisico);
 
   function enviar(e: FormEvent) {
     e.preventDefault();
@@ -40,7 +42,7 @@ export default function FormReposicion({ insumo, guardando, error, onGuardar, on
         </div>
 
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-          Stock físico actual: <strong>{insumo.stockFisico}</strong> {insumo.unidadMedida.toLowerCase()}
+          Stock físico actual: <strong>{insumo.stockFisico}</strong> {unidadStockActual}
           {cantidadValida && (
             <>
               {" "}→ quedará en <strong className="text-emerald-700">{insumo.stockFisico + cantidadNumero}</strong>

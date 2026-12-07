@@ -61,12 +61,17 @@ export function mensajeDeError(error: unknown, mensajes: Partial<Record<number, 
 
   if (status === undefined) return 'No se pudo conectar con el servidor. Revisa tu conexión.';
   const personalizado = mensajes[status];
+  // 409: otra recepcionista modificó la misma cita (concurrencia) o regla de negocio del dominio.
+  if (status === 409) {
+    if (error instanceof ErrorMock && error.message) return error.message;
+    const data = axios.isAxiosError(error) ? error.response?.data : undefined;
+    if (typeof data?.message === 'string' && data.message.trim()) return data.message;
+    return personalizado ?? 'Otra persona modificó esta cita. Actualiza la agenda.';
+  }
   if (personalizado) return personalizado;
   if (status === 401) return 'Tu sesión expiró. Vuelve a iniciar sesión.';
   if (status === 403) return 'No tienes permiso para hacer esta acción.';
   if (status === 404) return 'La cita ya no existe.';
-  // 409: otra recepcionista modificó la misma cita (concurrencia) o no hay stock/horario.
-  if (status === 409) return 'Otra persona modificó esta cita. Actualiza la agenda.';
   // 422: datos inválidos (ej. cantidad de reposición <= 0). Se muestra el motivo que da el servidor.
   if (status === 422) {
     if (error instanceof ErrorMock) return error.message;
@@ -111,6 +116,52 @@ export async function listarCitasPorFecha(fecha: string): Promise<CitaResumen[]>
   }
   const response = await api.get<ApiDataResponse<CitaResumen[]>>('/citas', {
     params: { fecha },
+  });
+  return response.data.data;
+}
+
+export interface FiltrosCitasRango {
+  especialistaId?: string;
+  servicioId?: string;
+  estado?: string;
+  q?: string;
+}
+
+// GET /api/citas?desde=YYYY-MM-DD&hasta=YYYY-MM-DD → consulta por semana, mes, año o rango libre.
+export async function listarCitasPorRango(
+  desde: string,
+  hasta: string,
+  filtros: FiltrosCitasRango = {},
+): Promise<CitaResumen[]> {
+  if (USANDO_MOCKS) {
+    await esperar(300);
+    if (MOCK_ERRORES) throw new ErrorMock(500, 'Error simulado');
+    const q = filtros.q?.trim().toLowerCase();
+    return citasMock
+      .filter((c) => {
+        const f = fechaLocal(c.fechaInicio);
+        if (f < desde || f > hasta) return false;
+        if (filtros.especialistaId && c.especialista.id !== filtros.especialistaId) return false;
+        if (filtros.servicioId && c.servicio.id !== filtros.servicioId) return false;
+        if (filtros.estado && c.estado !== filtros.estado) return false;
+        if (q) {
+          const texto = `${c.pacienteNombre} ${c.codigo} ${c.pacienteTelefono} ${c.especialista.nombreCompleto} ${c.servicio.nombre}`.toLowerCase();
+          if (!texto.includes(q)) return false;
+        }
+        return true;
+      })
+      .map((c) => ({ ...c }));
+  }
+
+  const response = await api.get<ApiDataResponse<CitaResumen[]>>('/citas', {
+    params: {
+      desde,
+      hasta,
+      ...(filtros.especialistaId ? { especialistaId: filtros.especialistaId } : {}),
+      ...(filtros.servicioId ? { servicioId: filtros.servicioId } : {}),
+      ...(filtros.estado ? { estado: filtros.estado } : {}),
+      ...(filtros.q?.trim() ? { q: filtros.q.trim() } : {}),
+    },
   });
   return response.data.data;
 }

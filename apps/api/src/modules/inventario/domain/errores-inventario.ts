@@ -25,7 +25,7 @@ export class RecetaProcedimientoVaciaError extends ErrorDominioInventario {
   constructor() {
     super(
       'RECETA_PROCEDIMIENTO_VACIA',
-      'El procedimiento no tiene una Receta de Procedimiento configurada.',
+      'El procedimiento no tiene una receta de insumos configurada.',
     );
   }
 }

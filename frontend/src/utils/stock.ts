@@ -20,6 +20,17 @@ export function nivelStock(insumo: Insumo): NivelStock {
   return "OK";
 }
 
+// Cantidad válida en una receta: positiva y con hasta 3 decimales (ej. 0.3 g de sellador).
+// Mismo criterio que la API (RecetaItemDto) y la BD (NUMERIC(12,3)).
+const MAX_DECIMALES_RECETA = 3;
+export function esCantidadRecetaValida(cantidad: number): boolean {
+  return (
+    Number.isFinite(cantidad) &&
+    cantidad > 0 &&
+    Number(cantidad.toFixed(MAX_DECIMALES_RECETA)) === cantidad
+  );
+}
+
 export function evaluarDisponibilidadReceta(
   receta: RecetaItem[],
   insumos: Insumo[],
@@ -29,13 +40,33 @@ export function evaluarDisponibilidadReceta(
   const insumosPorId = new Map(insumos.map((insumo) => [insumo.id, insumo]));
   for (const item of receta) {
     const insumo = insumosPorId.get(item.insumoId);
-    if (!insumo || !Number.isInteger(item.cantidadRequerida) || item.cantidadRequerida <= 0) {
+    if (!insumo || !esCantidadRecetaValida(item.cantidadRequerida)) {
       return "NO_VERIFICADO";
     }
     if (insumo.stockDisponibleReal < item.cantidadRequerida) return "INSUFICIENTE";
   }
 
   return "DISPONIBLE";
+}
+
+// Pluraliza unidades de medida comunes en español para mantener concordancia gramatical en la UI
+// (ej. "12 cartuchos" en lugar de "12 cartucho"); conserva abreviaturas invariables como ml y g.
+const UNIDADES_INVARIABLES = new Set(["ml", "g", "mg", "kg", "l"]);
+const PLURALES_UNIDAD: Record<string, string> = {
+  unidad: "unidades",
+  kit: "kits",
+  cartucho: "cartuchos",
+  juego: "juegos",
+  frasco: "frascos",
+  caja: "cajas",
+  paquete: "paquetes",
+  jeringa: "jeringas",
+};
+
+export function formatearUnidadMedida(unidad: string, cantidad: number): string {
+  const normalizada = unidad.trim().toLowerCase();
+  if (cantidad === 1 || UNIDADES_INVARIABLES.has(normalizada)) return normalizada;
+  return PLURALES_UNIDAD[normalizada] ?? `${normalizada}s`;
 }
 
 export const NIVELES: Record<NivelStock, { etiqueta: string; punto: string; clases: string }> = {

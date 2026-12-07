@@ -10,6 +10,7 @@ import { AgendamientoModule } from './modules/citas/infrastructure/agendamiento.
 import { HealthModule } from './modules/health/infrastructure/health.module';
 import { InventarioModule } from './modules/inventario/infrastructure/inventario.module';
 import { BusquedaModule } from './modules/busqueda/infrastructure/busqueda.module';
+import { AdministracionModule } from './modules/administracion/infrastructure/administracion.module';
 
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) {
@@ -30,6 +31,7 @@ if (!jwtSecret) {
     AgendamientoModule,
     InventarioModule,
     BusquedaModule,
+    AdministracionModule,
     HealthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
