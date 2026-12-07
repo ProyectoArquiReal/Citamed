@@ -572,9 +572,17 @@ WITH fechas_demo AS (
          WHERE EXTRACT(ISODOW FROM CURRENT_DATE + desplazamiento.dias)::INTEGER BETWEEN 1 AND 6
          ORDER BY desplazamiento.dias
          LIMIT 1) AS actual_lun_sab,
-        (SELECT CURRENT_DATE + desplazamiento.dias
-         FROM generate_series(1, 7) AS desplazamiento(dias)
-         WHERE EXTRACT(ISODOW FROM CURRENT_DATE + desplazamiento.dias)::INTEGER BETWEEN 1 AND 5
+        -- Día hábil SIGUIENTE a actual_lun_vie (no a hoy): en sábado y domingo
+        -- "actual" y "siguiente" caían el mismo lunes y las citas demo se solapaban
+        -- (EXCLUDE ex_citas_sin_solapamiento -> el seed fallaba en fin de semana).
+        (SELECT base.dia + desplazamiento.dias
+         FROM (SELECT CURRENT_DATE + d.dias AS dia
+               FROM generate_series(0, 7) AS d(dias)
+               WHERE EXTRACT(ISODOW FROM CURRENT_DATE + d.dias)::INTEGER BETWEEN 1 AND 5
+               ORDER BY d.dias
+               LIMIT 1) AS base,
+              generate_series(1, 7) AS desplazamiento(dias)
+         WHERE EXTRACT(ISODOW FROM base.dia + desplazamiento.dias)::INTEGER BETWEEN 1 AND 5
          ORDER BY desplazamiento.dias
          LIMIT 1) AS siguiente_lun_vie,
         (SELECT CURRENT_DATE + desplazamiento.dias
