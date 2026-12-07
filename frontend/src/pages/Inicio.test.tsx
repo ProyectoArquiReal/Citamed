@@ -42,7 +42,6 @@ describe('Inicio', () => {
     renderInicio();
 
     expect(screen.getByRole('heading', { name: 'Hola, Ana' })).toBeInTheDocument();
-    expect(screen.getByText(/Clínica Dental Sonrisa Integral/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Agendar con calendario clínico/ })).toHaveAttribute(
       'href',
       '/agendar',

@@ -76,7 +76,7 @@ describe('AppLayout', () => {
     );
     expect(screen.getByText('Ana administradora')).toBeInTheDocument();
     expect(screen.getByText('Propietario')).toBeInTheDocument();
-    expect(screen.getByText('By Citamed (release 0.3.0)')).toBeInTheDocument();
+    expect(screen.getByText('By Citamed (release 0.3.1)')).toBeInTheDocument();
     expect(screen.getByText('Contenido de inicio')).toBeInTheDocument();
   });
 

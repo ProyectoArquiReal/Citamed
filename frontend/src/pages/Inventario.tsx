@@ -178,9 +178,6 @@ export default function Inventario() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-[var(--color-tinta)]">Inventario y productos</h1>
-          <p className="text-sm text-[var(--color-tinta-terciaria)]">
-            Disponible real = Físico − Comprometido · Control de productos e insumos críticos
-          </p>
         </div>
         <div className="flex items-center gap-2">
           {puedeEditar && (

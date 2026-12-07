@@ -388,11 +388,6 @@ export default function Administracion() {
             ? 'Administración de la clínica'
             : 'Horarios de especialistas'}
         </h1>
-        <p className="text-sm text-[var(--color-tinta-terciaria)]">
-          {puedeEspecialistas || puedeUsuarios || puedeServicios
-            ? 'Configura especialistas, horarios laborales semanales, servicios y permisos del personal.'
-            : 'Consulta la jornada semanal y actualiza los horarios de atención de cada especialista.'}
-        </p>
       </header>
 
       <div className="inline-flex flex-wrap rounded-xl bg-[var(--color-inset)] p-1" role="tablist">
