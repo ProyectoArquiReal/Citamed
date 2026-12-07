@@ -46,7 +46,7 @@ describe('LoginPage', () => {
       'src',
       '/logo-citamed-positivo.png',
     );
-    expect(screen.getByText('By Citamed (release 0.3.1)')).toBeInTheDocument();
+    expect(screen.getByText('By Citamed (release 0.3.2)')).toBeInTheDocument();
     expect(mocks.register).not.toHaveBeenCalled();
   });
 
