@@ -16,7 +16,7 @@ export class HealthController {
       return {
         status: 'ok',
         service: 'citamed-api',
-        version: '0.2.1',
+        version: '0.3.2',
         database: 'connected',
         timestamp,
       };
