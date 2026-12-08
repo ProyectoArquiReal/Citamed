@@ -12,7 +12,7 @@ describe('HealthController', () => {
     await expect(controller.check()).resolves.toEqual({
       status: 'ok',
       service: 'citamed-api',
-      version: '0.2.1',
+      version: '0.3.2',
       database: 'connected',
       timestamp: '2026-12-03T14:00:00.000Z',
     });
